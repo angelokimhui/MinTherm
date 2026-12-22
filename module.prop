@@ -3,4 +3,4 @@ name=Minimal Thermal Tweak
 version=v4.28
 versionCode=428
 author=local
-description=Disables BCL zones, follows balance_mode with the thermal profile (sconfig: 6 nolimits by default, phone-call and screen-off overrides), and applies reboot-revertible kernel, I/O, VM, network and property tweaks. No bind mounts, no edited ROM files. Settings: /data/adb/minthermal/config.conf. Action: 1st press = dry-run scan.
+description=Disables BCL zones, follows balance_mode with the thermal profile (sconfig: 6 nolimits by default, phone-call and screen-off overrides), and applies reboot-revertible kernel, I/O, VM, network and property tweaks. No bind mounts, no edited ROM files. Settings: /data/adb/minthermal/config.conf. Action: scan + apply, press again to revert.

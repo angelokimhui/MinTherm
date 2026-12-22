@@ -84,7 +84,7 @@ func irqOrig(n int) (string, bool) {
 	return "", false
 }
 
-func irqScreenOn() bool { return !(scrNode != "" && rdv(scrNode) == "0") }
+func irqScreenOn() bool { return !screenOff() }
 
 // irqApply puts the interrupts in the screen-on layout (on) or back to their original masks.
 func irqApply(on bool) {

@@ -1,14 +1,14 @@
 <!-- v4.28: app-list mode removed; history sections below still mention it. -->
 # Minimal Thermal Tweak
 
-Reduces thermal throttling on Xiaomi / Snapdragon devices (developed on a Xiaomi 15 Ultra, SM8750) and applies a set of
+Reduces thermal throttling on Xiaomi / Snapdragon devices (developed on a Xiaomi 15, SM8750, HyperOS 4) and applies a set of
 low-power kernel, I/O, VM, network and property tweaks. Everything is applied at runtime and undone by revert or reboot.
 
 Only BCL zones are switched off (zones with a critical trip and low-voltage levels are never touched). Since v4.26 nothing is bind mounted and no ROM file is replaced, so a ROM update needs no rebuild; no daemon or HAL is stopped except the optional logger services below.
 
 ## Use
 - Install in KernelSU / Magisk. Install copies files only; nothing is applied.
-- **Action, 1st press:** dry-run scan. **2nd press:** apply. **Next presses:** revert / apply.
+- **Action:** 1st press runs a dry-run scan and applies immediately. **Next press:** reverts.
 - From a root shell:
   - `sh /data/adb/modules/minthermal/mtt.sh scan` (`scan -v` lists all zones)
   - `sh /data/adb/modules/minthermal/mtt.sh apply`
@@ -83,7 +83,7 @@ would change.
 
 Properties set at apply time reach only processes started afterwards. Properties are changed in memory only, so a reboot
 restores them.
-Property tweaks need `resetprop`; without it they are skipped. Settings-provider changes are not included because they survive a reboot.
+Property tweaks need `resetprop`; without it they are skipped. Settings-provider changes (`TW_SETTINGS`) survive reboots, so originals are saved to `/data/adb/minthermal/settings.backup` and restored on revert, uninstall, or when `TW_SETTINGS=0`.
 
 ## Edited phone / hp-normal profiles (removed in v4.26)
 The bind-mounted edited profiles (`PHONE_PROFILE`, `HPN_PROFILE`, `PHONE_TARGET_DIR`, `PHONE_RESTART*`) are gone. The generators and the last generated files are kept in `legacy/bindmount/` of the source package. `sconfig` 5, 1, 50, 6 and 19 now load the ROM's own stock profiles.

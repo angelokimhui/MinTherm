@@ -9,7 +9,7 @@ What it follows (native service bin/mttd, event driven):
 
 The profiles behind those numbers are the ROM's own stock files.
 
-Use: install, press Action (1st = dry-run scan, 2nd = apply, then revert/apply), or from a root shell:
+Use: install, press Action (1st = scan + apply, next = revert), or from a root shell:
 `sh /data/adb/modules/minthermal_lite/mtt.sh scan|apply|revert|status|log [N]|call|screen [s]`
 
 Settings: /data/adb/minthermal_lite/config.conf. Boot-apply only runs after one manual apply; `disable_auto` or AUTO_APPLY=0 turns it off.

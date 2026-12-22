@@ -328,11 +328,12 @@ func diagScreen(secs int) {
 		say("inotify init failed: %v", err)
 		return
 	}
-	if _, err := syscall.InotifyAddWatch(fd, scrNode, syscall.IN_MODIFY|syscall.IN_CLOSE_WRITE); err != nil {
-		say("inotify watch on %s failed: %v", scrNode, err)
-	}
 	evc := make(chan struct{}, 16)
-	go readEvents(fd, map[int]int{1: 1}, evc, make(chan struct{}, 1))
+	if wd, err := syscall.InotifyAddWatch(fd, scrNode, syscall.IN_MODIFY|syscall.IN_CLOSE_WRITE); err != nil {
+		say("inotify watch on %s failed: %v", scrNode, err)
+	} else {
+		go readEvents(fd, map[int]int{wd: 1}, evc, make(chan struct{}, 1))
+	}
 	say("screen test for %ds on %s (start value %s). Switch the screen off and on with the power button, a few times, a few seconds apart.", secs, scrNode, rdv(scrNode))
 	type tr struct {
 		val, wake string

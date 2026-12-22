@@ -65,7 +65,7 @@ func cmdScan(verbose bool) {
 		wd = fmt.Sprintf("on (every %ss)", cf("WATCH_INTERVAL"))
 	}
 	p("Watchdog: %s | Boot apply: %s", wd, bm)
-	p("Nothing was changed. To apply: press Action again, or  su -c 'sh %s/mtt.sh apply'", moddir)
+	p("Nothing was changed. To apply: press Action, or  su -c 'sh %s/mtt.sh apply'", moddir)
 	touch(state + "/scanned")
 }
 
@@ -73,7 +73,7 @@ func scanExtras(e *engine) {
 	p("")
 	p("[2] Extras")
 	any := false
-	for _, k := range []string{"GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "THERMAL_SCONFIG", "THERMAL_SCONFIG_LOCK"} {
+	for _, k := range []string{"GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "THERMAL_SCONFIG_LOCK"} {
 		if C[k] == "1" {
 			p("  %s=1", k)
 			any = true

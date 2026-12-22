@@ -1,7 +1,7 @@
 MTT_VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null)
 ui_print "- Minimal Thermal Tweak ${MTT_VER:-}"
 ui_print "- Install copies files only; nothing is applied or changed."
-ui_print "- Changes happen only when you press Action (1st press = dry-run scan)."
+ui_print "- Changes happen only when you press Action (scan + apply; press again to revert)."
 ui_print "- It uses: BCL thermal-zone 'mode', GPU/UFS/thermal_message sysfs nodes, WALT input boost,"
 ui_print "  kernel/vm/io/net tunables, in-memory properties, a few Android settings (backed up)."
 ui_print "- No bind mounts and no ROM files are replaced (since v4.26): the thermal profiles are the ROM's own, so a ROM update needs no rebuild."

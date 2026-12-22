@@ -1,8 +1,8 @@
 # Minimal Thermal Tweak
 
-Runtime-only thermal and scheduler tweaks for Xiaomi 15 Ultra (SM8750). Nothing touches a partition; revert or reboot undoes it.
+Runtime-only thermal and scheduler tweaks for Xiaomi 15 (SM8750, HyperOS 4). Nothing touches a partition; revert or reboot undoes it.
 
-Use: install, press Action (1st = dry-run scan, 2nd = apply, then revert/apply). Or from a root shell:
+Use: install, press Action (1st = scan + apply, next = revert). Or from a root shell:
 `sh /data/adb/modules/minthermal/mtt.sh scan|apply|revert|status|log [N]|call|screen [s]`
 
 Settings: /data/adb/minthermal/config.conf (every key described in config.sh; new keys are appended on update).

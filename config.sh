@@ -87,7 +87,7 @@ TW_IO=1
 TW_VM=1
 # IRQ spread: nearly all interrupts sit on cpu0 (mask 0-1). With the screen on, each interrupt in IRQ_SPREAD_LIST gets its own cpu;
 # with the screen off they go back to their original mask. Format: name@cpu, name#k@cpu (k-th interrupt of that name) or IRQNUM@cpu.
-# Names come from /proc/interrupts. The service follows the screen state by event (no timer). Off by default.
+# Names come from /proc/interrupts. The service follows the screen state by event (no timer). On by default.
 TW_IRQ_SPREAD=1
 IRQ_SPREAD_LIST="ipcc_0@2 hfi@3 gpi_dmaa00000_gpii1@4 msm-vidc@5 xiaomi_tpsynaptics_tcm@1 gsi@3 i2c_geni#4@2 msm_drm@1"
 # Keep one core of the top cluster online (core_ctl min_cpus) so bursts do not wait for a core to unpause.

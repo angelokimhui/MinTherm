@@ -146,7 +146,7 @@ func buildConf() {
 		C["WATCH_SCREEN_OFF"] = "0"
 	}
 	if v := g("WATCH_INTERVAL", ""); !isNum(v) || v == "0" {
-		C["WATCH_INTERVAL"] = "30"
+		C["WATCH_INTERVAL"] = "10"
 	}
 	if v := g("WATCH_MAX_INTERVAL", ""); !isNum(v) || v == "0" {
 		C["WATCH_MAX_INTERVAL"] = C["WATCH_INTERVAL"]
