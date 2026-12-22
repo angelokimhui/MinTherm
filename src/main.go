@@ -558,7 +558,8 @@ func main() {
 		hzT.Stop()
 	}
 	hzWasOff := false
-	// hzSync follows the screen: apply as soon as it comes on, once more after fullHzSettle, then every fullHzInterval.
+	var hz holder // zero value: watch for the unlock first
+	// hzSync follows the screen: apply as soon as it comes on, then let the holder watch for the unlock.
 	hzSync := func() {
 		if !hzOn {
 			return
@@ -569,7 +570,8 @@ func main() {
 		} else if hzWasOff {
 			hzWasOff = false
 			sfMode(fullHzMode)
-			hzT.Reset(fullHzSettle)
+			hz.screenOn()
+			hzT.Reset(time.Second)
 			logf("120Hz: screen on, re-applied")
 		}
 	}
@@ -652,9 +654,20 @@ func main() {
 				hzWasOff = true
 				continue
 			}
-			sfMode(fullHzMode) // HyperOS may drop it
-			if fullHzInterval > 0 {
-				hzT.Reset(time.Duration(fullHzInterval) * time.Second)
+			locked, known := false, true
+			if hz.phase == hzLocked {
+				locked, known = keyguardShowing(dumpsys("window", "policy"))
+			}
+			was := hz.phase
+			apply, next := hz.tick(locked, known, time.Duration(fullHzInterval)*time.Second)
+			if apply {
+				sfMode(fullHzMode)
+				if was == hzLocked && known {
+					logf("120Hz: unlocked, re-applied")
+				}
+			}
+			if next > 0 {
+				hzT.Reset(next)
 			}
 		case <-sig:
 			os.Remove(state + "/mttd.pid")

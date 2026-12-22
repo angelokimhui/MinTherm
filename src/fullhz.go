@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -67,4 +68,57 @@ func revertFullHz() {
 func scanFullHz() {
 	p("")
 	p("[3c] Full 120Hz (FULL_120HZ=%s)", cf("FULL_120HZ"))
+}
+
+// keyguardShowing reads the lock screen state from "dumpsys window policy"; known is false if the field is missing.
+func keyguardShowing(dump string) (showing, known bool) {
+	i := strings.Index(dump, "KeyguardServiceDelegate")
+	if i < 0 {
+		return false, false
+	}
+	m := showingRe.FindStringSubmatch(dump[i:])
+	if m == nil {
+		return false, false
+	}
+	return m[1] == "true", true
+}
+
+var showingRe = regexp.MustCompile(`(?m)^\s*showing=(true|false)`)
+
+// holder decides when to re-apply after the screen comes on: at once, again on unlock and 2s later, then on the interval.
+type holder struct {
+	phase int // hzLocked, hzSettle, hzSteady
+	tries int // re-applies left when the lock state cannot be read
+}
+
+const (
+	hzLocked = iota
+	hzSettle
+	hzSteady
+)
+
+func (h *holder) screenOn() { *h = holder{phase: hzLocked} }
+
+// tick is called while the screen is on; it says whether to apply now and when to come back (0 = not at all).
+func (h *holder) tick(locked, known bool, interval time.Duration) (apply bool, next time.Duration) {
+	switch h.phase {
+	case hzLocked:
+		if !known { // cannot see the unlock: re-apply every 2s for 20s instead
+			if h.tries == 0 {
+				h.tries = 10
+			}
+			if h.tries--; h.tries == 0 {
+				h.phase = hzSteady
+			}
+			return true, fullHzSettle
+		}
+		if locked {
+			return false, time.Second
+		}
+		h.phase = hzSettle
+		return true, fullHzSettle
+	case hzSettle:
+		h.phase = hzSteady
+	}
+	return true, interval
 }
