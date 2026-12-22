@@ -48,6 +48,7 @@ func cmdScan(verbose bool) {
 		(&tw{e: e, dry: true}).groups()
 	}
 	scanIRQ()
+	scanFullHz()
 	p("")
 	bm := ""
 	switch {

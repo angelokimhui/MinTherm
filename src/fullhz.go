@@ -1,0 +1,66 @@
+package main
+
+// FULL_120HZ: hold the whole screen at 120Hz through SurfaceFlinger's mode override (transaction 1035).
+
+import (
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+)
+
+const fullHzPoll = 15 // seconds between re-checks while the screen is on
+
+var fullHzMode = -1 // SurfaceFlinger mode index handed to the service; -1 = off
+
+// modeRe matches a display mode in "dumpsys display": SurfaceFlinger mode index, then fps.
+var modeRe = regexp.MustCompile(`id=\d+, parentModeId=-?\d+, sfModeId=(\d+), flags=[^,]*, width=\d+, height=\d+, fps=([0-9.]+)`)
+
+// findMode returns the SurfaceFlinger index of the first (default) mode running at hz, or -1.
+func findMode(dump string, hz int) int {
+	for _, m := range modeRe.FindAllStringSubmatch(dump, -1) {
+		if f, err := strconv.ParseFloat(m[2], 64); err == nil && int(f+0.5) == hz {
+			n, _ := strconv.Atoi(m[1])
+			return n
+		}
+	}
+	return -1
+}
+
+func sfMode(mode int) error {
+	return exec.Command("service", "call", "SurfaceFlinger", "1035", "i32", strconv.Itoa(mode)).Run()
+}
+
+func applyFullHz() {
+	delete(conf, "full_hz_mode")
+	if !on("FULL_120HZ") {
+		return
+	}
+	dump, err := exec.Command("dumpsys", "display").Output()
+	mode := findMode(string(dump), 120)
+	if err != nil || mode < 0 {
+		out("120Hz: no 120Hz display mode found, skipped")
+		return
+	}
+	if err := sfMode(mode); err != nil {
+		out("120Hz: SurfaceFlinger call failed: %v", err)
+		return
+	}
+	conf["full_hz_mode"] = strconv.Itoa(mode)
+	appendLine(state+"/fullhz.list", conf["full_hz_mode"])
+	out("120Hz: whole screen held (mode %d)", mode)
+}
+
+func revertFullHz() {
+	if !exists(state + "/fullhz.list") {
+		return
+	}
+	sfMode(-1)
+	os.Remove(state + "/fullhz.list")
+	out("120Hz: release requested (reboot if the screen stays at 120Hz)")
+}
+
+func scanFullHz() {
+	p("")
+	p("[3c] Full 120Hz (FULL_120HZ=%s)", cf("FULL_120HZ"))
+}

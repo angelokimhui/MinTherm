@@ -35,6 +35,7 @@ Only BCL zones are switched off (zones with a critical trip and low-voltage leve
 | balance mode sync (built in, no switch: `balance_mode` 1/2/3 -> `sconfig` 6/6/1 (`BALANCE_MAP`), i.e. nolimits / nolimits / huanji; `inotifyd` events, 1 s polling if missing; runs independently of `WATCHDOG`) | `/sys/class/thermal/thermal_message/sconfig` | revert or reboot |
 | screen-off override (`SCREEN_OFF_SCONFIG=1`) | `sconfig` = 1 (huanji) while `screen_state` is 0, any `balance_mode` | revert or reboot |
 | thermal profile (`THERMAL_SCONFIG=6`, `THERMAL_SCONFIG_LOCK=1`) | `sconfig` written and chmod-locked; only used when the device has no `balance_mode` node | revert or reboot |
+| full 120Hz (`FULL_120HZ=1`, off by default) | holds the whole screen at 120Hz via SurfaceFlinger; re-checked every 15s while the screen is on |
 | GPU throttling off, UFS clock gating off (`GPU_THROTTLING_OFF`, `UFS_CLKGATE_OFF`) | kgsl / ufshc sysfs nodes | revert or reboot |
 | runtime tweaks (`TWEAKS`, see below) | sysfs / procfs writes, `resetprop` (never persisted), `ctl.stop` of logger services, Android settings (backed up) | revert or reboot (settings: revert) |
 | its own state | `state/`, `mtt.log` in the module folder | uninstall |
@@ -84,6 +85,9 @@ would change.
 Properties set at apply time reach only processes started afterwards. Properties are changed in memory only, so a reboot
 restores them.
 Property tweaks need `resetprop`; without it they are skipped. Settings-provider changes (`TW_SETTINGS`) survive reboots, so originals are saved to `/data/adb/minthermal/settings.backup` and restored on revert, uninstall, or when `TW_SETTINGS=0`.
+
+## Full 120Hz (`FULL_120HZ=1`)
+Holds the whole screen at 120Hz for all apps. LTPO panels can still idle down. Turning it off may need a reboot to release the screen.
 
 ## Edited phone / hp-normal profiles (removed in v4.26)
 The bind-mounted edited profiles (`PHONE_PROFILE`, `HPN_PROFILE`, `PHONE_TARGET_DIR`, `PHONE_RESTART*`) are gone. The generators and the last generated files are kept in `legacy/bindmount/` of the source package. `sconfig` 5, 1, 50, 6 and 19 now load the ROM's own stock profiles.

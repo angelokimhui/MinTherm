@@ -255,8 +255,8 @@ func screenOff() bool {
 	return scrAsleep
 }
 
-// inotify reader shared by the balance nodes and the watchdog targets: each watch descriptor has a kind mask
-// (1 = balance/sconfig logic, 2 = watchdog). Events are only delivered for writes made from user space.
+// inotify reader shared by the balance nodes and watchdog targets: each watch descriptor
+// has a kind mask (1 = balance/sconfig logic, 2 = watchdog). Events are only delivered for writes made from user space.
 func readEvents(fd int, kinds map[int]int, bal, wd chan<- struct{}) {
 	buf := make([]byte, 8192)
 	for {
@@ -270,14 +270,17 @@ func readEvents(fd int, kinds map[int]int, bal, wd chan<- struct{}) {
 		for off := 0; off+16 <= n; {
 			w := int(int32(uint32(buf[off]) | uint32(buf[off+1])<<8 | uint32(buf[off+2])<<16 | uint32(buf[off+3])<<24))
 			l := int(buf[off+12]) | int(buf[off+13])<<8 | int(buf[off+14])<<16 | int(buf[off+15])<<24
+			if off+16+l > n {
+				break
+			}
 			k := kinds[w]
-			if k&1 != 0 {
+			if k&1 != 0 && bal != nil {
 				select {
 				case bal <- struct{}{}:
 				default:
 				}
 			}
-			if k&2 != 0 {
+			if k&2 != 0 && wd != nil {
 				select {
 				case wd <- struct{}{}:
 				default:
@@ -422,6 +425,7 @@ func alive() bool {
 
 func setGlobals() {
 	irqSetup()
+	fullHzMode = conf.i("full_hz_mode", -1)
 	state = conf.s("state", ".")
 	logPath = conf.s("log", state+"/mtt.log")
 	balNode, scNode = conf.s("bal_node", ""), conf.s("sc_node", "")
@@ -482,7 +486,8 @@ func main() {
 		return
 	}
 	balOn = balNode != "" && scNode != ""
-	if !balOn && !wdOn {
+	hzOn := fullHzMode >= 0
+	if !balOn && !wdOn && !hzOn {
 		os.Exit(2)
 	}
 	os.WriteFile(state+"/mttd.pid", []byte(strconv.Itoa(os.Getpid())+"\n"), 0644)
@@ -543,6 +548,10 @@ func main() {
 	callT := time.NewTimer(time.Duration(callPoll) * time.Second)
 	if callMode != 1 || !balOn {
 		callT.Stop()
+	}
+	hzT := time.NewTicker(fullHzPoll * time.Second)
+	if !hzOn {
+		hzT.Stop()
 	}
 	wdT := time.NewTimer(time.Hour)
 	wdT.Stop()
@@ -613,6 +622,14 @@ func main() {
 		select {
 		case <-hup:
 			sync()
+		case <-hzT.C:
+			if !alive() {
+				os.Remove(state + "/mttd.pid")
+				return
+			}
+			if !screenOff() { // HyperOS or a screen-off cycle may drop it
+				sfMode(fullHzMode)
+			}
 		case <-sig:
 			os.Remove(state + "/mttd.pid")
 			return

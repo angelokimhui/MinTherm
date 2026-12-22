@@ -124,7 +124,7 @@ func liteForce() {
 			C[k] = "0"
 		}
 	}
-	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX"} {
+	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX", "FULL_120HZ"} {
 		C[k] = "0"
 	}
 }
@@ -341,7 +341,7 @@ func isApplied() bool {
 func resetState() {
 	for _, f := range []string{"applied", "zones.list", "freq.list", "watch.pid", "balsync.pid", "chmod.list", "bal_prev", "bal.kick", "incall",
 		"mttd.pid", "mttd.conf", "mounts.list", "restart.list", "mask.cand", "tweak.list", "props.list",
-		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list"} {
+		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list", "fullhz.list"} {
 		os.Remove(state + "/" + f)
 	}
 	os.RemoveAll(state + "/mask")
@@ -655,6 +655,7 @@ func cmdApply(boot bool) {
 	step("BCL zones", func() { e.bclApply(); nZones = nlines(state + "/zones.list") })
 	step("tweaks", func() { applyTweaks(e) })
 	step("irq spread", applyIRQ)
+	step("120Hz", applyFullHz)
 	step("misc", func() { applyMisc(e) })
 	step("native service", startNative)
 	if !lite {
@@ -699,6 +700,7 @@ func cmdRevert() {
 	step("chmod", revertChmod)
 	step("tweaks", revertTweaks)
 	step("irq spread", revertIRQ)
+	step("120Hz", revertFullHz)
 	step("settings", revertSettings)
 	resetState()
 	out("Reverted. BCL zones, kernel nodes, properties, settings and the thermal profile are back to their original state.")
@@ -721,6 +723,9 @@ func cmdStatus() {
 		}
 		if n := nlines(state + "/tweak.list"); n > 0 {
 			p("  tweaks   : %d node(s), %d prop(s), %d service(s)", n, nlines(state+"/props.list"), nlines(state+"/tw_services.list"))
+		}
+		if exists(state + "/fullhz.list") {
+			p("  120Hz    : whole screen")
 		}
 	} else {
 		p("NOT applied (this boot)")
@@ -774,7 +779,8 @@ func mttdAlive() bool {
 func writeMttdConf() {
 	var b strings.Builder
 	for _, k := range []string{"state", "log", "bal_node", "sc_node", "scr_node", "usb_node", "procfs", "map", "call_mode", "call_sconfig", "call_poll",
-		"screen_off_sconfig", "lock", "watchdog", "watch_screen_off", "watch_interval", "watch_max_interval", "irq_spread", "irq_list"} {
+		"screen_off_sconfig", "lock", "watchdog", "watch_screen_off", "watch_interval", "watch_max_interval", "irq_spread", "irq_list",
+		"full_hz_mode"} {
 		fmt.Fprintf(&b, "%s=%s\n", k, conf[k])
 	}
 	os.WriteFile(state+"/mttd.conf", []byte(b.String()), 0644)
@@ -782,7 +788,8 @@ func writeMttdConf() {
 
 func startNative() {
 	wd := on("WATCHDOG") && fileSize(state+"/targets.list") > 0
-	if !balOK() && !wd && !(on("TW_IRQ_SPREAD") && exists(scrNode)) {
+	hz := conf["full_hz_mode"] != ""
+	if !balOK() && !wd && !hz && !(on("TW_IRQ_SPREAD") && exists(scrNode)) {
 		if on("WATCHDOG") {
 			out("watchdog: nothing to watch")
 		}
@@ -833,6 +840,9 @@ func startNative() {
 		if atoi(cf("SCREEN_OFF_SCONFIG")) >= 0 {
 			bs = append(bs, "screen off="+cf("SCREEN_OFF_SCONFIG"))
 		}
+	}
+	if hz {
+		bs = append(bs, "120Hz hold")
 	}
 	if wd {
 		s := fmt.Sprintf("watchdog on write events + timer %ss (backs off to %ss)", cf("WATCH_INTERVAL"), cf("WATCH_MAX_INTERVAL"))

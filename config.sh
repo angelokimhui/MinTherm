@@ -90,6 +90,9 @@ TW_VM=1
 # Names come from /proc/interrupts. The service follows the screen state by event (no timer). On by default.
 TW_IRQ_SPREAD=1
 IRQ_SPREAD_LIST="ipcc_0@2 hfi@3 gpi_dmaa00000_gpii1@4 msm-vidc@5 xiaomi_tpsynaptics_tcm@1 gsi@3 i2c_geni#4@2 msm_drm@1"
+# 1 = hold the whole screen at 120Hz for all apps. LTPO panels can still idle down.
+# Turning it back off may need a reboot to release the screen.
+FULL_120HZ=0
 # Keep one core of the top cluster online (core_ctl min_cpus) so bursts do not wait for a core to unpause.
 TW_CPU_LATENCY=1
 # Replace the WALT touch boost values below (TW_INPUT_BOOST_FREQ, TW_INPUT_BOOST_MS)..
