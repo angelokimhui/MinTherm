@@ -8,7 +8,7 @@ Use: install, press Action (1st = scan + apply, next = revert). Or from a root s
 Settings: /data/adb/minthermal/config.conf (every key described in config.sh; new keys are appended on update).
 Edit, then Action twice (revert, apply). Boot-apply only runs after one manual apply; `disable_auto` file or AUTO_APPLY=0 turns it off.
 
-Main parts: BCL zones off, sconfig follow (6 nolimits; call 5, screen off 1) (native service bin/mttd), optional full 120Hz (`FULL_120HZ=1`), CPU split (CPUSET_*, UCLAMP_*), kernel/IO/VM/net tweaks.
+Main parts: BCL zones off, sconfig follow (6 nolimits; call 5, screen off 1) (native service bin/mttd), full 120Hz (`FULL_120HZ=1`), CPU split (CPUSET_*, UCLAMP_*), kernel/IO/VM/net tweaks.
 
 v4.19: TW_SCHED_MIGRATE (WALT migrate thresholds 80/65), APP_ON_BATTERY.
 v4.20: HPN_PROFILE - edited sconfig 500 thermal profile (removed in v4.26).
