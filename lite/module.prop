@@ -1,6 +1,6 @@
 id=minthermal_lite
 name=Minimal Thermal Tweak Lite
-version=v5.02
-versionCode=502
+version=v5.03
+versionCode=503
 author=local
 description=Only follows balance_mode, phone calls and screen-off with the thermal profile index (sconfig). No bind mounts, no edited profiles, no tweaks. Settings: /data/adb/minthermal_lite/config.conf. Action: scan + apply, press again to revert.
