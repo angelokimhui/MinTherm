@@ -1,0 +1,431 @@
+#!/bin/sh
+# DEPRECATED - reference only, NOT sourced or run by the module.
+#
+# This is the shell implementation of the balance_mode / sconfig watcher, the app and call detection, the
+# diagnostics and the drift watchdog, exactly as it ran in mintherm v4.2 and earlier. It was ported to the
+# native service bin/mttd (source: src/main.go). Keep this file to see what the binary is meant to do, and
+# when behaviour has to change: edit src/main.go, rebuild with src/build.sh, ship the new bin/mttd.
+#
+# Porting map (shell function -> src/main.go):
+#   bal_decide, bal_map case          -> decide()
+#   bal_sync                          -> sync()
+#   app_list                          -> loadPkgs() (cached, reloaded by watchList() / SIGHUP)
+#   app_top_adj, app_top_dumpsys      -> topApp()
+#   app_armed, bal_ticker             -> armed() and the timers in main()
+#   call_check, call_update           -> updateCall()
+#   bal_inotifyd, cmd_balsync         -> inotify setup and the select loop in main()
+#   watch_nodes, cmd_watch, watch_full-> watchTick() and the wdT timer in main()
+#   cmd_app, cmd_call                 -> diagApp(), diagCall()  (mttd <conf> app | call)
+#   start_balsync/stop_balsync/start_watch/stop_watch -> start_native/stop_native in mtt.sh
+# Not ported on purpose: watch_misc / the periodic "full pass" (re-running do_extras): the binary re-sets the
+# nodes of state/targets.list directly, which is what the full pass ended up doing.
+# These functions use helpers that still live in mtt.sh (rdv, freq_set, cdev_lock, logf, is_applied, ...).
+
+# Packages of APP_LIST into GL, one per line (comments and blanks dropped), and into GPAT as a|b|c.
+# Returns 1 when there are none.
+app_list() {
+  GL=""; GPAT=""
+  [ -r "$APP_LIST" ] || return 1
+  while read -r _gp _gx || [ -n "$_gp" ]; do
+    _gp=${_gp%"$CR"}
+    case $_gp in ""|"#"*) _gp=""; continue ;; esac
+    GL="$GL$_gp$NL"; GPAT="${GPAT:+$GPAT|}$_gp"
+    _gp=""
+  done < "$APP_LIST"
+  [ -n "$GL" ]
+}
+
+# Phone call state from the telephony registry: sets CALL_NOW to 1 while any SIM is off-hook (mCallState=2).
+# Returns 1 (CALL_NOW unchanged) when the registry cannot be read.
+call_check() {
+  command -v dumpsys >/dev/null 2>&1 || return 1
+  _cr=$(dumpsys telephony.registry 2>/dev/null | grep -E 'mCallState=[0-9]')
+  [ -n "$_cr" ] || return 1
+  case $_cr in *mCallState=2*) CALL_NOW=1 ;; *) CALL_NOW=0 ;; esac
+  return 0
+}
+
+# Refresh the call-state file. Returns 0 when the state changed.
+call_update() {
+  CALL_NOW=0
+  call_check || return 1
+  rdv "$CALL_FILE"
+  [ "$RV" = "$CALL_NOW" ] && return 1
+  [ -z "$RV" ] && [ "$CALL_NOW" = 0 ] && { echo 0 > "$CALL_FILE"; return 1; }
+  echo "$CALL_NOW" > "$CALL_FILE"
+  logf "call state: $([ "$CALL_NOW" = 1 ] && echo "in call" || echo "no call")"
+  return 0
+}
+
+# GF=1 when one grep over every /proc/<pid>/cmdline works here (checked once); otherwise the shell loop is used.
+app_probe_grep() {
+  GF=0
+  command -v grep >/dev/null 2>&1 || return 0
+  [ -n "$(grep -l -e '' "$PROCFS/self/cmdline" 2>/dev/null)" ] && GF=1
+}
+
+# Top app by oom_score_adj: the foreground app process has adj 0. Needs GL and GPAT. Sets APP_PKG.
+# Fast path: a single grep (in C) picks the processes whose name starts with a listed package, so only those few
+# are checked in the shell. The old way read oom_score_adj of every process from a shell loop (hundreds of file opens).
+app_top_adj() {
+  APP_PKG=""
+  [ -n "$GF" ] || app_probe_grep
+  case $GPAT in *[!A-Za-z0-9_.\|]*) _gg=0 ;; *) _gg=$GF ;; esac
+  if [ "$_gg" = 1 ]; then
+    _gq=$(grep -l -E "^($GPAT)" "$PROCFS"/[0-9]*/cmdline 2>/dev/null)
+    for _gf in $_gq; do
+      _gd=${_gf%/cmdline}
+      { read -r _ga < "$_gd/oom_score_adj"; } 2>/dev/null || continue
+      [ "$_ga" = 0 ] || continue
+      [ -e "$_gd/exe" ] || continue
+      _gc=$(tr '\0' ' ' < "$_gf" 2>/dev/null)
+      _gc=${_gc%% *}
+      _gc=${_gc%%:*}
+      [ -n "$_gc" ] || continue
+      case "$NL$GL" in *"$NL$_gc$NL"*) APP_PKG=$_gc; return 0 ;; esac
+    done
+    return 1
+  fi
+  for _gd in "$PROCFS"/[0-9]*; do
+    { read -r _ga < "$_gd/oom_score_adj"; } 2>/dev/null || continue
+    [ "$_ga" = 0 ] || continue
+    [ -e "$_gd/exe" ] || continue
+    _gc=$(tr '\0' ' ' < "$_gd/cmdline" 2>/dev/null)
+    _gc=${_gc%% *}
+    _gc=${_gc%%:*}
+    [ -n "$_gc" ] || continue
+    case "$NL$GL" in *"$NL$_gc$NL"*) APP_PKG=$_gc; return 0 ;; esac
+  done
+  return 1
+}
+
+# Top app by the resumed activity in dumpsys. Needs GL. Sets APP_PKG.
+app_top_dumpsys() {
+  APP_PKG=""
+  command -v dumpsys >/dev/null 2>&1 || return 1
+  _gr=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity=|ResumedActivity:')
+  [ -n "$_gr" ] || return 1
+  set -f; set -- $_gr; set +f
+  for _gt in "$@"; do
+    case $_gt in
+      */*) _gt=${_gt%%/*}
+           case "$NL$GL" in *"$NL$_gt$NL"*) APP_PKG=$_gt; return 0 ;; esac ;;
+    esac
+  done
+  return 1
+}
+
+# 0 when a listed package is on top.
+app_top() {
+  APP_PKG=""
+  app_list || return 1
+  if [ "$APP_DETECT" = dumpsys ]; then app_top_dumpsys; else app_top_adj; fi
+}
+
+# Decide the wanted sconfig. Priority: phone call, then screen off, then app + usb, then the balance_mode map.
+# Sets BAL_T (empty = leave sconfig alone), BAL_WHY, BAL_OVR (1 = an override decided it).
+bal_decide() {
+  BAL_OVR=0; BAL_T=""; BAL_WHY=""
+  rdv "$BAL_NODE"; _bv=$RV
+  if [ "$CALL_MODE" = 1 ]; then
+    rdv "$CALL_FILE"
+    if [ "$RV" = 1 ]; then BAL_OVR=1; BAL_T=$CALL_SCONFIG; BAL_WHY="phone call"; return 0; fi
+  fi
+  if [ "$SCREEN_OFF_SCONFIG" -ge 0 ] && [ -f "$SCR_NODE" ]; then
+    rdv "$SCR_NODE"
+    if [ "$RV" = 0 ]; then BAL_OVR=1; BAL_T=$SCREEN_OFF_SCONFIG; BAL_WHY="screen off"; return 0; fi
+  fi
+  if [ "$APP_MODE" = 1 ] && [ -f "$USB_NODE" ]; then
+    rdv "$USB_NODE"
+    if [ "$RV" = 1 ] && app_top; then BAL_OVR=1; BAL_T=$APP_SCONFIG; BAL_WHY="app $APP_PKG on top, usb_online=1"; return 0; fi
+  fi
+  case $_bv in 1) BAL_T=6 ;; 2) BAL_T=500 ;; 3) BAL_T=5 ;; esac
+  BAL_WHY="balance_mode=$_bv"
+  return 0
+}
+
+bal_sync() {
+  bal_decide
+  rdv "$SC_NODE"; _bc=$RV
+  _bt=$BAL_T
+  if [ "$BAL_OVR" = 1 ]; then
+    [ -f "$BAL_PREV" ] || echo "$_bc" > "$BAL_PREV"
+  elif [ -f "$BAL_PREV" ]; then
+    # override just ended: balance_mode map if it has an entry, otherwise the value from before the override
+    [ -n "$_bt" ] || read -r _bt < "$BAL_PREV"
+    rm -f "$BAL_PREV"
+    BAL_WHY="$BAL_WHY, override ended"
+  fi
+  [ -n "$_bt" ] || return 0
+  [ "$_bc" = "$_bt" ] && return 0
+  chmod u+w "$SC_NODE" 2>/dev/null
+  FREQ_TAG=tweak FREQ_QUIET=1 FREQ_SILENT=1 freq_set "$SC_NODE" "$_bt" "sconfig"
+  [ "$THERMAL_SCONFIG_LOCK" = 1 ] && cdev_lock "$SC_NODE" 444
+  logf "$BAL_WHY -> sconfig $_bc -> $(cat "$SC_NODE" 2>/dev/null)"
+}
+
+# True while an app override could apply: app mode on, usb_online 1, screen not off, at least one package listed.
+app_armed() {
+  [ "$APP_MODE" = 1 ] && [ -f "$USB_NODE" ] || return 1
+  rdv "$USB_NODE"; [ "$RV" = 1 ] || return 1
+  if [ -f "$SCR_NODE" ]; then rdv "$SCR_NODE"; [ "$RV" = 0 ] && return 1; fi
+  app_list
+}
+
+# The foreground app has no change event, so while armed this nudges the event loop every APP_POLL seconds
+# (and once more when it stops being armed, so an override can end). Idle re-check every 5 s.
+bal_ticker() {
+  _tn=0; _ta=0; _ce=$CALL_POLL
+  while :; do
+    if [ "$CALL_MODE" = 1 ] && [ "$_ce" -ge "$CALL_POLL" ]; then
+      _ce=0
+      if call_update; then _tn=$((_tn + 1)); echo "$_tn" > "$BAL_KICK"; fi
+    fi
+    if app_armed; then _na=1; else _na=0; fi
+    if [ "$_na" = 1 ] || [ "$_ta" = 1 ]; then
+      _tn=$((_tn + 1)); echo "$_tn" > "$BAL_KICK"
+    fi
+    _ta=$_na
+    if [ "$_na" = 1 ]; then _sl=$APP_POLL
+    elif [ "$CALL_MODE" = 1 ]; then _sl=$CALL_POLL
+    else _sl=5; fi
+    sleep "$_sl"
+    _ce=$((_ce + _sl))
+    [ -f "$STATE/balsync.pid" ] && is_applied || break
+  done
+}
+
+bal_inotifyd() {
+  command -v inotifyd >/dev/null 2>&1 && { echo inotifyd; return 0; }
+  toybox inotifyd 2>&1 | grep -qi "usage" && { echo "toybox inotifyd"; return 0; }
+  for _b in /data/adb/magisk/busybox /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox; do
+    [ -x "$_b" ] && "$_b" --list 2>/dev/null | grep -qx inotifyd && { echo "$_b inotifyd"; return 0; }
+  done
+  return 1
+}
+
+bal_alive() {
+  mttd_alive && return 0
+  _bp=$(cat "$STATE/balsync.pid" 2>/dev/null)
+  [ -n "$_bp" ] && [ -r "/proc/$_bp/cmdline" ] && tr '\0' ' ' < "/proc/$_bp/cmdline" 2>/dev/null | grep -q 'mtt.sh balsync'
+}
+
+cmd_balsync() {
+  need_root; need_android
+  bal_ok || { logf "balsync: balance_mode or sconfig node missing"; return 0; }
+  echo $$ > "$STATE/balsync.pid"
+  trap 'rm -f "$STATE/balsync.pid"; exit 0' TERM INT HUP
+  GF=""
+  [ "$CALL_MODE" = 1 ] && call_update
+  bal_sync
+  _ib=$(bal_inotifyd)
+  if [ -n "$_ib" ]; then
+    _bw="$BAL_NODE:cw $SC_NODE:cw"; _bk="balance_mode, sconfig"
+    [ -f "$SCR_NODE" ] && { _bw="$_bw $SCR_NODE:cw"; _bk="$_bk, screen_state"; }
+    [ -f "$USB_NODE" ] && { _bw="$_bw $USB_NODE:cw"; _bk="$_bk, usb_online"; }
+    if { [ "$APP_MODE" = 1 ] && [ -f "$USB_NODE" ]; } || [ "$CALL_MODE" = 1 ]; then
+      echo 0 > "$BAL_KICK"
+      _bw="$_bw $BAL_KICK:cw"; _bk="$_bk, ticker (app ${APP_POLL}s, call ${CALL_POLL}s)"
+      bal_ticker &
+    fi
+    logf "balsync: event mode ($_ib), watching $_bk (pid $$)"
+    $_ib - $_bw 2>/dev/null | while read -r _ev _rest; do
+      [ -f "$STATE/balsync.pid" ] && is_applied || exit 0
+      bal_sync
+      case $_rest in *"$BAL_KICK"*) ;; *) sleep 1 ;; esac
+    done
+  else
+    logf "balsync: no inotifyd found, polling every 1s (pid $$)"
+    _pc=0
+    while is_applied; do
+      if [ "$CALL_MODE" = 1 ] && [ $((_pc % CALL_POLL)) -eq 0 ]; then call_update; fi
+      bal_sync; sleep 1; _pc=$((_pc + 1))
+    done
+  fi
+  rm -f "$STATE/balsync.pid"
+}
+
+start_balsync() {
+  bal_ok || { out "balance_mode sync: nodes not found, skipped"; return 0; }
+  bal_alive && return 0
+  _bw="shell"
+  if native_ok && start_mttd; then
+    _bw="native mttd"
+  else
+    [ "$NATIVE_WATCHER" = 1 ] && out "balance_mode sync: native watcher unavailable, using the shell watcher"
+    rm -f "$STATE/mttd.pid"
+    if command -v setsid >/dev/null 2>&1; then
+      setsid sh "$SELF" balsync </dev/null >/dev/null 2>&1 &
+    else
+      nohup sh "$SELF" balsync </dev/null >/dev/null 2>&1 &
+    fi
+  fi
+  _bs="balance_mode 1=sconfig 6, 2=500, 3=5"
+  [ "$CALL_MODE" = 1 ] && _bs="$_bs; call=$CALL_SCONFIG (every ${CALL_POLL}s)"
+  [ "$SCREEN_OFF_SCONFIG" -ge 0 ] && _bs="$_bs; screen off=$SCREEN_OFF_SCONFIG"
+  if [ "$APP_MODE" = 1 ] && [ -f "$USB_NODE" ]; then
+    _bn=0; app_list && _bn=$(printf '%s' "$GL" | grep -c .)
+    _bs="$_bs; app+usb=$APP_SCONFIG ($_bn package(s), $APP_DETECT)"
+  fi
+  out "balance_mode sync: started, $_bw watcher ($_bs)"
+}
+
+stop_balsync() {
+  _bp=$(cat "$STATE/balsync.pid" 2>/dev/null)
+  _mp=$(cat "$STATE/mttd.pid" 2>/dev/null)
+  rm -f "$STATE/balsync.pid" "$STATE/mttd.pid" "$BAL_PREV" "$BAL_KICK" "$CALL_FILE"
+  [ -n "$_bp" ] && kill "$_bp" 2>/dev/null
+  [ -n "$_mp" ] && kill "$_mp" 2>/dev/null
+  pkill -f "inotifyd - $BAL_NODE" 2>/dev/null
+  _i=0
+  while pgrep -f "mtt.sh balsync|inotifyd - $BAL_NODE" >/dev/null 2>&1 && [ "$_i" -lt 15 ]; do sleep 0.2 2>/dev/null || sleep 1; _i=$((_i + 1)); done
+  pkill -9 -f "mtt.sh balsync" 2>/dev/null
+  if [ -n "$_mp" ]; then
+    _i=0
+    while [ -r "/proc/$_mp/cmdline" ] && [ "$_i" -lt 15 ]; do sleep 0.2 2>/dev/null || sleep 1; _i=$((_i + 1)); done
+    [ -r "/proc/$_mp/cmdline" ] && kill -9 "$_mp" 2>/dev/null
+  fi
+}
+
+# Read-only diagnosis of the phone-call detection. Run it during a call and once without.
+cmd_call() {
+  need_root
+  say "Call check (read only, nothing is changed)"
+  say "  CALL_MODE=$CALL_MODE  CALL_SCONFIG=$CALL_SCONFIG  CALL_POLL=${CALL_POLL}s"
+  if ! command -v dumpsys >/dev/null 2>&1; then say "  dumpsys not found"; return 0; fi
+  say "  telephony.registry call state lines:"
+  dumpsys telephony.registry 2>/dev/null | grep -E 'mCallState=' | cut -c1-120 | sed 's/^ */    /' | head -8
+  if call_check; then say "  decision: $([ "$CALL_NOW" = 1 ] && echo "IN CALL" || echo "no call")"; else say "  decision: no mCallState line found, the check cannot tell (state left unchanged)"; fi
+  rdv "$SC_NODE"; say "  sconfig now: ${RV:-n/a}  (state file: $(cat "$CALL_FILE" 2>/dev/null || echo none))"
+}
+
+# Read-only diagnosis: shows what the watcher sees right now. Run it with the app open.
+cmd_app() {
+  need_root
+  say "App mode check (read only, nothing is changed)"
+  rdv "$BAL_NODE"; _g1=$RV; rdv "$SC_NODE"; _g2=$RV
+  rdv "$USB_NODE"; _g3=$RV; rdv "$SCR_NODE"; _g4=$RV
+  say "  balance_mode=${_g1:-n/a}  sconfig=${_g2:-n/a}  usb_online=${_g3:-n/a}  screen_state=${_g4:-n/a}"
+  say "  APP_MODE=$APP_MODE  APP_SCONFIG=$APP_SCONFIG  APP_DETECT=$APP_DETECT  APP_POLL=${APP_POLL}s  SCREEN_OFF_SCONFIG=$SCREEN_OFF_SCONFIG"
+  if app_list; then
+    say "  list: $APP_LIST"
+    printf '%s' "$GL" | sed 's/^/    /'
+  else
+    say "  list: $APP_LIST is missing or has no package, so app mode has nothing to watch"
+  fi
+  say "  app processes with oom_score_adj 0 (the top app is one of these; copy its name into the list):"
+  _gk=0
+  for _gd in "$PROCFS"/[0-9]*; do
+    { read -r _ga < "$_gd/oom_score_adj"; } 2>/dev/null || continue
+    [ "$_ga" = 0 ] || continue
+    [ -e "$_gd/exe" ] || continue
+    _gc=$(tr '\0' ' ' < "$_gd/cmdline" 2>/dev/null); _gc=${_gc%% *}
+    [ -n "$_gc" ] || continue
+    say "    ${_gd##*/}  $_gc"
+    _gk=$((_gk + 1))
+  done
+  [ "$_gk" -gt 0 ] || say "    none found (cannot read /proc/<pid>/oom_score_adj or cmdline from this shell?)"
+  if app_list; then
+    if app_top_adj; then say "  adj method    : app on top = $APP_PKG"; else say "  adj method    : no listed package on top"; fi
+    if command -v dumpsys >/dev/null 2>&1; then
+      say "  dumpsys line  : $(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity=|ResumedActivity:' | cut -c1-160)"
+      if app_top_dumpsys; then say "  dumpsys method: app on top = $APP_PKG"; else say "  dumpsys method: no listed package on top"; fi
+    fi
+  fi
+  GF=""
+  bal_decide
+  say "  decision now  : sconfig ${BAL_T:-unchanged} ($BAL_WHY, override=$BAL_OVR)"
+}
+
+watch_alive() {
+  _p=$(cat "$STATE/watch.pid" 2>/dev/null)
+  [ -n "$_p" ] && [ -r "/proc/$_p/cmdline" ] && tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'mtt.sh watch'
+}
+
+start_watch() {
+  [ "$WATCHDOG" = 1 ] || return 0
+  [ -s "$STATE/targets.list" ] || { out "watchdog: nothing to watch"; return 0; }
+  watch_alive && return 0
+  if command -v setsid >/dev/null 2>&1; then
+    setsid sh "$SELF" watch </dev/null >/dev/null 2>&1 &
+  else
+    nohup sh "$SELF" watch </dev/null >/dev/null 2>&1 &
+  fi
+  out "watchdog: started (every ${WATCH_INTERVAL}s)"
+}
+
+stop_watch() {
+  if watch_alive; then
+    _wp=$(cat "$STATE/watch.pid" 2>/dev/null)
+    kill "$_wp" 2>/dev/null
+    _i=0
+    while watch_alive && [ "$_i" -lt 10 ]; do
+      sleep 0.2 2>/dev/null || sleep 1
+      _i=$((_i + 1))
+    done
+    watch_alive && kill -9 "$_wp" 2>/dev/null
+    out "watchdog: stopped"
+  fi
+  rm -f "$STATE/watch.pid"
+}
+
+watch_nodes() {
+  [ -s "$STATE/targets.list" ] || return 0
+  while IFS='|' read -r wn_f wn_v; do
+    [ -n "$wn_f" ] || continue
+    wn_c=""
+    read -r wn_c < "$wn_f" 2>/dev/null || continue
+    [ "$wn_c" = "$wn_v" ] && continue
+    nzv "$wn_c"; wn_a=$NZ
+    nzv "$wn_v"
+    [ "$wn_a" = "$NZ" ] && continue
+    { echo "$wn_v" > "$wn_f"; } 2>/dev/null
+    WT_DRIFT=1
+    logf "watchdog: re-set ${wn_f#$SYS/} (was $wn_c)"
+  done < "$STATE/targets.list"
+}
+
+watch_full() {
+  [ -f "$LED_NODES" ] && watch_misc
+  if [ -s "$STATE/targets.list" ]; then
+    awk -F '|' '{ if (!($1 in t)) k[++n] = $1; t[$1] = $2 } END { for (i = 1; i <= n; i++) print k[i] "|" t[k[i]] }' \
+      "$STATE/targets.list" > "$STATE/targets.tmp" 2>/dev/null && mv "$STATE/targets.tmp" "$STATE/targets.list"
+  fi
+}
+
+cmd_watch() {
+  need_root; need_android
+  echo $$ > "$STATE/watch.pid"
+  FREQ_QUIET=1
+  trap 'rm -f "$STATE/watch.pid"; exit 0' TERM INT HUP
+  logf "watchdog: running (pid $$, every ${WATCH_INTERVAL}s, backs off to ${WATCH_MAX_INTERVAL}s, full pass every ${WATCH_FULL_INTERVAL}s)"
+  WT_IV=$WATCH_INTERVAL; WT_EL=0; WT_N=0
+  while is_applied; do
+    sleep "$WT_IV" &
+    wait $!
+    is_applied || break
+    [ -s "$STATE/targets.list" ] || break
+    WT_DRIFT=0
+    WT_EL=$((WT_EL + WT_IV)); WT_N=$((WT_N + 1))
+    [ $((WT_N % 30)) -eq 0 ] && rotate_log
+    watch_nodes
+    if [ "$WT_EL" -ge "$WATCH_FULL_INTERVAL" ]; then
+      watch_full
+      WT_EL=0
+    fi
+    if [ "$WT_DRIFT" = 1 ]; then
+      WT_IV=$WATCH_INTERVAL
+    else
+      WT_IV=$((WT_IV * 2))
+      [ "$WT_IV" -gt "$WATCH_MAX_INTERVAL" ] && WT_IV=$WATCH_MAX_INTERVAL
+    fi
+  done
+  rm -f "$STATE/watch.pid"
+  logf "watchdog: exit"
+}
+
+watch_misc() {
+  FREQ_LEDGER=$LED_NODES; FREQ_TAG=extras
+  do_extras
+  FREQ_LEDGER=""; FREQ_TAG=maxfreq
+}

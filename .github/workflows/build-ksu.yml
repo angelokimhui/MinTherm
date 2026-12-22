@@ -1,0 +1,234 @@
+name: Build & Release KSU Module
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment type (ignored if version_override is set)
+        type: choice
+        required: true
+        default: minor
+        options:
+          - minor
+          - major
+      version_override:
+        description: Optional explicit version (e.g. v4.35). Leave empty to auto-increment.
+        type: string
+        required: false
+        default: ""
+      build_lite:
+        description: Also build the Lite module zip
+        type: boolean
+        required: true
+        default: true
+      create_release:
+        description: Publish a GitHub Release with attached zips
+        type: boolean
+        required: true
+        default: true
+      release_notes:
+        description: Optional notes to prepend to the release description
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ksu-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache: false
+
+      - name: Vet and build arm64 binary (bin/mttd)
+        run: |
+          (cd src && go vet ./...)
+          sh src/build.sh
+          file bin/mttd
+
+      - name: Compute next version
+        id: ver
+        env:
+          BUMP: ${{ inputs.bump }}
+          VERSION_OVERRIDE: ${{ inputs.version_override }}
+        run: |
+          set -euo pipefail
+
+          # Parse vMAJOR.MINOR -> "MAJOR MINOR"
+          parse_ver() {
+            local raw="${1#v}"
+            local maj="${raw%%.*}"
+            local min="${raw#*.}"
+            # Strip leading zeros safely for bash arithmetic
+            maj=$((10#$maj))
+            min=$((10#$min))
+            printf "%d %d\n" "$maj" "$min"
+          }
+
+          if [ -n "$VERSION_OVERRIDE" ]; then
+            if ! echo "$VERSION_OVERRIDE" | grep -Eq '^v[0-9]+\.[0-9]{1,2}$'; then
+              echo "::error::version_override must match vMAJOR.MINOR (e.g. v4.30), got '$VERSION_OVERRIDE'"
+              exit 1
+            fi
+            read -r maj min < <(parse_ver "$VERSION_OVERRIDE")
+            NEXT_VER=$(printf "v%d.%02d" "$maj" "$min")
+            NEXT_CODE=$((maj * 100 + min))
+          else
+            PROP_VER=$(sed -n 's/^version=//p' module.prop | tr -d '\r' | head -n1)
+            if ! echo "$PROP_VER" | grep -Eq '^v[0-9]+\.[0-9]{1,2}$'; then
+              echo "::error::Unexpected version in module.prop: '$PROP_VER'"
+              exit 1
+            fi
+            read -r cur_maj cur_min < <(parse_ver "$PROP_VER")
+            cur_code=$((cur_maj * 100 + cur_min))
+
+            # Respect the highest existing vX.Y tag if it is ahead of module.prop
+            while IFS= read -r tag; do
+              if echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]{1,2}$'; then
+                read -r tmaj tmin < <(parse_ver "$tag")
+                tcode=$((tmaj * 100 + tmin))
+                if [ "$tcode" -gt "$cur_code" ]; then
+                  cur_maj=$tmaj
+                  cur_min=$tmin
+                  cur_code=$tcode
+                fi
+              fi
+            done < <(git tag -l 'v*')
+
+            if [ "$BUMP" = "major" ]; then
+              next_maj=$((cur_maj + 1))
+              next_min=0
+            else
+              next_maj=$cur_maj
+              next_min=$((cur_min + 1))
+              if [ "$next_min" -ge 100 ]; then
+                next_maj=$((cur_maj + 1))
+                next_min=0
+              fi
+            fi
+
+            NEXT_VER=$(printf "v%d.%02d" "$next_maj" "$next_min")
+            NEXT_CODE=$((next_maj * 100 + next_min))
+          fi
+
+          if git rev-parse -q --verify "refs/tags/${NEXT_VER}" >/dev/null; then
+            echo "::error::Tag ${NEXT_VER} already exists."
+            exit 1
+          fi
+
+          echo "Next version: ${NEXT_VER} (versionCode=${NEXT_CODE})"
+          {
+            echo "version=${NEXT_VER}"
+            echo "version_code=${NEXT_CODE}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build module zip packages
+        env:
+          NEXT_VER: ${{ steps.ver.outputs.version }}
+          NEXT_CODE: ${{ steps.ver.outputs.version_code }}
+          BUILD_LITE: ${{ inputs.build_lite }}
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist
+
+          sh release.sh "$NEXT_VER" dist
+          sed -i "s/^version=.*/version=${NEXT_VER}/;s/^versionCode=.*/versionCode=${NEXT_CODE}/" lite/module.prop
+
+          if [ "$BUILD_LITE" = "true" ]; then
+            sh release_lite.sh "$NEXT_VER" dist
+          fi
+
+          # Ensure module.prop has exact computed versionCode even for single-digit minors
+          sed -i "s/^versionCode=.*/versionCode=${NEXT_CODE}/" module.prop
+
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
+          ls -lh dist
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mintherm-${{ steps.ver.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Commit version bump and push tag
+        env:
+          NEXT_VER: ${{ steps.ver.outputs.version }}
+          NEXT_CODE: ${{ steps.ver.outputs.version_code }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add module.prop lite/module.prop bin/mttd
+          git commit -m "chore(release): bump version to ${NEXT_VER} (${NEXT_CODE})"
+          git tag -a "$NEXT_VER" -m "MinTherm ${NEXT_VER}"
+
+          if [ "$REF_TYPE" = "branch" ]; then
+            git push origin "HEAD:${REF_NAME}"
+          else
+            echo "::warning::Dispatched on non-branch ref (${REF_TYPE}/${REF_NAME}); pushing tag only."
+          fi
+          git push origin "refs/tags/${NEXT_VER}"
+
+      - name: Create GitHub Release
+        if: ${{ inputs.create_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_VER: ${{ steps.ver.outputs.version }}
+          EXTRA_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          if [ -n "$EXTRA_NOTES" ]; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${NEXT_VER}^" 2>/dev/null || true)
+            {
+              printf "%s\n\n" "$EXTRA_NOTES"
+              echo "## Changes"
+              if [ -n "$PREV_TAG" ]; then
+                git log --pretty=format:"- %s (%h)" "${PREV_TAG}..${NEXT_VER}"
+              else
+                git log --pretty=format:"- %s (%h)" "${NEXT_VER}"
+              fi
+              echo ""
+            } > /tmp/release_notes.md
+            gh release create "$NEXT_VER" dist/* \
+              --title "MinTherm ${NEXT_VER}" \
+              --notes-file /tmp/release_notes.md
+          else
+            gh release create "$NEXT_VER" dist/* \
+              --title "MinTherm ${NEXT_VER}" \
+              --generate-notes
+          fi
+
+      - name: Write job summary
+        env:
+          NEXT_VER: ${{ steps.ver.outputs.version }}
+          NEXT_CODE: ${{ steps.ver.outputs.version_code }}
+        run: |
+          {
+            echo "### MinTherm ${NEXT_VER} (\`versionCode=${NEXT_CODE}\`)"
+            echo ""
+            echo "**Checksums:**"
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,16 @@
+# Minimal Thermal Tweak
+
+Runtime-only thermal and scheduler tweaks for Xiaomi 15 Ultra (SM8750). Nothing touches a partition; revert or reboot undoes it.
+
+Use: install, press Action (1st = dry-run scan, 2nd = apply, then revert/apply). Or from a root shell:
+`sh /data/adb/modules/minthermal/mtt.sh scan|apply|revert|status|log [N]|call|screen [s]`
+
+Settings: /data/adb/minthermal/config.conf (every key described in config.sh; new keys are appended on update).
+Edit, then Action twice (revert, apply). Boot-apply only runs after one manual apply; `disable_auto` file or AUTO_APPLY=0 turns it off.
+
+Main parts: BCL zones off, sconfig follow (6 nolimits; call 5, screen off 1) (native service bin/mttd), CPU split (CPUSET_*, UCLAMP_*), kernel/IO/VM/net tweaks.
+
+v4.19: TW_SCHED_MIGRATE (WALT migrate thresholds 80/65), APP_ON_BATTERY.
+v4.20: HPN_PROFILE - edited sconfig 500 thermal profile (removed in v4.26).
+v4.26: bind mounts removed (no edited profiles, nothing to regenerate after a ROM update). sconfig map: call 5, screen off 1, balance_mode 1/2/3 = 6/50/1, game list 19.
+v4.28: app-list mode removed (APP_* keys, app_packages.list, `mtt.sh app`). Defaults now = the author's config: sconfig 6 always, except call 5 and screen off 1 (BALANCE_MAP 1:6,2:6,3:1); CPUSET_BACKGROUND 0-1, CPUSET_SYSTEM_BACKGROUND 0-2, UCLAMP_FOREGROUND_MAX 100.
