@@ -11,6 +11,7 @@ The old shell implementation is kept for reference only in `legacy/watcher.sh.re
 | `engine.go` | BCL thermal zone handling (`bclApply()`, `bclRevert()`, `bclScan()`, `tripsCheck()`), GPU throttling / UFS clock gating, `cpuset` split, `cpu.uclamp.max`, `0444` node locks, and conflict checks. |
 | `tweaks.go` | 20 runtime tweak groups, `resetprop` handling, logger service stops, backed-up Android `settings` writes (`settings.backup`), and revert logic. |
 | `irq.go` | Event-driven IRQ affinity spreading (`irqResolve()`, `irqApply()`, `irqFollow()`, `applyIRQ()`, `revertIRQ()`, `scanIRQ()`), following `screenOff()`. |
+| `refresh.go` | Per-app refresh rate overrides via PowerKeeper broadcast (Hyper120 method), reading `/data/adb/minthermal/refresh_rates.conf` (`<package> <hz>`). |
 | `scan.go` | Read-only dry-run preview (`cmdScan()`, `scanExtras()`). |
 | `check.go` | Post-apply drift audit (`cmdCheck()`), comparing live state against saved ledgers. |
 | `util.go` | Shared helpers (`okName()`, `splitLine()`). |

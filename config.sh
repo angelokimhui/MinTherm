@@ -90,6 +90,14 @@ TW_VM=1
 # Names come from /proc/interrupts. The service follows the screen state by event (no timer). On by default.
 TW_IRQ_SPREAD=1
 IRQ_SPREAD_LIST="ipcc_0@2 hfi@3 gpi_dmaa00000_gpii1@4 msm-vidc@5 xiaomi_tpsynaptics_tcm@1 gsi@3 i2c_geni#4@2 msm_drm@1"
+# ---- Per-app refresh rate overrides (Hyper120 / PowerKeeper broadcast)
+# Sends com.xiaomi.joyose.OVERRIDE_GAME_FRESHRATE to com.miui.powerkeeper for each app in refresh_rates.conf ("<package> <hz>").
+# Default list is created at /data/adb/minthermal/refresh_rates.conf with com.google.android.youtube 120 (never overwritten).
+REFRESH_OVERRIDE=1
+# Seconds between re-sending refresh-rate overrides while the screen is on (0 = send once on apply/reload only).
+REFRESH_POLL=15
+# Optional custom path for the refresh-rate list. Empty = /data/adb/minthermal/refresh_rates.conf.
+REFRESH_LIST=""
 # Keep one core of the top cluster online (core_ctl min_cpus) so bursts do not wait for a core to unpause.
 TW_CPU_LATENCY=1
 # Replace the WALT touch boost values below (TW_INPUT_BOOST_FREQ, TW_INPUT_BOOST_MS)..

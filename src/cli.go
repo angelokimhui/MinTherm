@@ -124,7 +124,7 @@ func liteForce() {
 			C[k] = "0"
 		}
 	}
-	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX"} {
+	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX", "REFRESH_OVERRIDE"} {
 		C[k] = "0"
 	}
 }
@@ -194,12 +194,16 @@ func buildConf() {
 	}
 	C["BALANCE_MAP"] = bm
 	set("map", bm)
+	if v := g("REFRESH_POLL", "15"); v != "0" && !isNum(v) {
+		C["REFRESH_POLL"] = "15"
+	}
 	for k, v := range map[string]string{"lock_nodes": "LOCK_NODES", "bcl_enable": "BCL_ENABLE", "bcl_patterns": "BCL_PATTERNS",
 		"gpu_throttling_off": "GPU_THROTTLING_OFF", "ufs_clkgate_off": "UFS_CLKGATE_OFF", "cpuset_split": "CPUSET_SPLIT",
 		"cpuset_foreground": "CPUSET_FOREGROUND", "cpuset_background": "CPUSET_BACKGROUND", "cpuset_system_background": "CPUSET_SYSTEM_BACKGROUND",
 		"uclamp_background_max": "UCLAMP_BACKGROUND_MAX", "uclamp_foreground_max": "UCLAMP_FOREGROUND_MAX",
 		"call_mode": "CALL_MODE", "call_sconfig": "CALL_SCONFIG", "call_poll": "CALL_POLL", "screen_off_sconfig": "SCREEN_OFF_SCONFIG",
 		"irq_spread": "TW_IRQ_SPREAD", "irq_list": "IRQ_SPREAD_LIST",
+		"refresh_override": "REFRESH_OVERRIDE", "refresh_poll": "REFRESH_POLL", "refresh_list": "REFRESH_LIST",
 		"watchdog": "WATCHDOG", "watch_screen_off": "WATCH_SCREEN_OFF", "watch_interval": "WATCH_INTERVAL", "watch_max_interval": "WATCH_MAX_INTERVAL"} {
 		set(k, C[v])
 	}
@@ -341,7 +345,7 @@ func isApplied() bool {
 func resetState() {
 	for _, f := range []string{"applied", "zones.list", "freq.list", "watch.pid", "balsync.pid", "chmod.list", "bal_prev", "bal.kick", "incall",
 		"mttd.pid", "mttd.conf", "mounts.list", "restart.list", "mask.cand", "tweak.list", "props.list",
-		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list"} {
+		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list", "refresh.list"} {
 		os.Remove(state + "/" + f)
 	}
 	os.RemoveAll(state + "/mask")
@@ -449,6 +453,14 @@ func cli(args []string) int {
 				p("- Settings file created: %s", userConf)
 			} else {
 				p("- Could not create %s; shipped defaults are used.", userConf)
+			}
+		}
+		if !lite {
+			rp := refreshListPath()
+			if seedRefreshConf() {
+				p("- Refresh-rate list created: %s", rp)
+			} else if exists(rp) {
+				p("- Keeping your refresh-rate list: %s", rp)
 			}
 		}
 		return 0
@@ -655,6 +667,7 @@ func cmdApply(boot bool) {
 	step("BCL zones", func() { e.bclApply(); nZones = nlines(state + "/zones.list") })
 	step("tweaks", func() { applyTweaks(e) })
 	step("irq spread", applyIRQ)
+	step("refresh rates", applyRefresh)
 	step("misc", func() { applyMisc(e) })
 	step("native service", startNative)
 	if !lite {
@@ -699,6 +712,7 @@ func cmdRevert() {
 	step("chmod", revertChmod)
 	step("tweaks", revertTweaks)
 	step("irq spread", revertIRQ)
+	step("refresh rates", revertRefresh)
 	step("settings", revertSettings)
 	resetState()
 	out("Reverted. BCL zones, kernel nodes, properties, settings and the thermal profile are back to their original state.")
@@ -721,6 +735,9 @@ func cmdStatus() {
 		}
 		if n := nlines(state + "/tweak.list"); n > 0 {
 			p("  tweaks   : %d node(s), %d prop(s), %d service(s)", n, nlines(state+"/props.list"), nlines(state+"/tw_services.list"))
+		}
+		if n := nlines(state + "/refresh.list"); n > 0 {
+			p("  refresh  : %d app override(s) (%s)", n, refreshListPath())
 		}
 	} else {
 		p("NOT applied (this boot)")
@@ -774,7 +791,8 @@ func mttdAlive() bool {
 func writeMttdConf() {
 	var b strings.Builder
 	for _, k := range []string{"state", "log", "bal_node", "sc_node", "scr_node", "usb_node", "procfs", "map", "call_mode", "call_sconfig", "call_poll",
-		"screen_off_sconfig", "lock", "watchdog", "watch_screen_off", "watch_interval", "watch_max_interval", "irq_spread", "irq_list"} {
+		"screen_off_sconfig", "lock", "watchdog", "watch_screen_off", "watch_interval", "watch_max_interval", "irq_spread", "irq_list",
+		"refresh_override", "refresh_poll", "refresh_list"} {
 		fmt.Fprintf(&b, "%s=%s\n", k, conf[k])
 	}
 	os.WriteFile(state+"/mttd.conf", []byte(b.String()), 0644)
@@ -782,7 +800,8 @@ func writeMttdConf() {
 
 func startNative() {
 	wd := on("WATCHDOG") && fileSize(state+"/targets.list") > 0
-	if !balOK() && !wd && !(on("TW_IRQ_SPREAD") && exists(scrNode)) {
+	ref := on("REFRESH_OVERRIDE") && atoi(cf("REFRESH_POLL")) > 0
+	if !balOK() && !wd && !ref && !(on("TW_IRQ_SPREAD") && exists(scrNode)) {
 		if on("WATCHDOG") {
 			out("watchdog: nothing to watch")
 		}
@@ -833,6 +852,9 @@ func startNative() {
 		if atoi(cf("SCREEN_OFF_SCONFIG")) >= 0 {
 			bs = append(bs, "screen off="+cf("SCREEN_OFF_SCONFIG"))
 		}
+	}
+	if ref {
+		bs = append(bs, fmt.Sprintf("refresh override (every %ss while screen on)", cf("REFRESH_POLL")))
 	}
 	if wd {
 		s := fmt.Sprintf("watchdog on write events + timer %ss (backs off to %ss)", cf("WATCH_INTERVAL"), cf("WATCH_MAX_INTERVAL"))

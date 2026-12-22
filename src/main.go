@@ -422,6 +422,7 @@ func alive() bool {
 
 func setGlobals() {
 	irqSetup()
+	refreshSetup()
 	state = conf.s("state", ".")
 	logPath = conf.s("log", state+"/mtt.log")
 	balNode, scNode = conf.s("bal_node", ""), conf.s("sc_node", "")
@@ -482,7 +483,8 @@ func main() {
 		return
 	}
 	balOn = balNode != "" && scNode != ""
-	if !balOn && !wdOn {
+	refTimerOn := refreshOn && refreshPoll > 0
+	if !balOn && !wdOn && !refTimerOn {
 		os.Exit(2)
 	}
 	os.WriteFile(state+"/mttd.pid", []byte(strconv.Itoa(os.Getpid())+"\n"), 0644)
@@ -543,6 +545,10 @@ func main() {
 	callT := time.NewTimer(time.Duration(callPoll) * time.Second)
 	if callMode != 1 || !balOn {
 		callT.Stop()
+	}
+	refT := time.NewTimer(time.Duration(refreshPoll) * time.Second)
+	if !refTimerOn {
+		refT.Stop()
 	}
 	wdT := time.NewTimer(time.Hour)
 	wdT.Stop()
@@ -613,6 +619,21 @@ func main() {
 		select {
 		case <-hup:
 			sync()
+			if refreshOn {
+				refreshSetup()
+				refreshSendAll(false)
+			}
+		case <-refT.C:
+			if !alive() {
+				os.Remove(state + "/mttd.pid")
+				return
+			}
+			if refTimerOn && !screenOff() {
+				refreshSendAll(false)
+			}
+			if refTimerOn {
+				refT.Reset(time.Duration(refreshPoll) * time.Second)
+			}
 		case <-sig:
 			os.Remove(state + "/mttd.pid")
 			return

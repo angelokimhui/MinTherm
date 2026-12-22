@@ -35,6 +35,7 @@ Only BCL zones are switched off (zones with a critical trip and low-voltage leve
 | balance mode sync (built in, no switch: `balance_mode` 1/2/3 -> `sconfig` 6/6/1 (`BALANCE_MAP`), i.e. nolimits / nolimits / huanji; `inotifyd` events, 1 s polling if missing; runs independently of `WATCHDOG`) | `/sys/class/thermal/thermal_message/sconfig` | revert or reboot |
 | screen-off override (`SCREEN_OFF_SCONFIG=1`) | `sconfig` = 1 (huanji) while `screen_state` is 0, any `balance_mode` | revert or reboot |
 | thermal profile (`THERMAL_SCONFIG=6`, `THERMAL_SCONFIG_LOCK=1`) | `sconfig` written and chmod-locked; only used when the device has no `balance_mode` node | revert or reboot |
+| per-app refresh rate (`REFRESH_OVERRIDE=1`, `REFRESH_POLL=15`) | sends `com.xiaomi.joyose.OVERRIDE_GAME_FRESHRATE` broadcast to `com.miui.powerkeeper` (same method as [Hyper120](https://github.com/Rohan-Reyes/Hyper120)) for apps in `/data/adb/minthermal/refresh_rates.conf` | revert (resets to 60Hz) or reboot |
 | GPU throttling off, UFS clock gating off (`GPU_THROTTLING_OFF`, `UFS_CLKGATE_OFF`) | kgsl / ufshc sysfs nodes | revert or reboot |
 | runtime tweaks (`TWEAKS`, see below) | sysfs / procfs writes, `resetprop` (never persisted), `ctl.stop` of logger services, Android settings (backed up) | revert or reboot (settings: revert) |
 | its own state | `state/`, `mtt.log` in the module folder | uninstall |
@@ -84,6 +85,20 @@ would change.
 Properties set at apply time reach only processes started afterwards. Properties are changed in memory only, so a reboot
 restores them.
 Property tweaks need `resetprop`; without it they are skipped. Settings-provider changes (`TW_SETTINGS`) survive reboots, so originals are saved to `/data/adb/minthermal/settings.backup` and restored on revert, uninstall, or when `TW_SETTINGS=0`.
+
+## Per-app refresh rates (`REFRESH_OVERRIDE=1`)
+Uses Xiaomi PowerKeeper's Joyose broadcast (`com.xiaomi.joyose.OVERRIDE_GAME_FRESHRATE` → `com.miui.powerkeeper`, based on [Hyper120](https://github.com/Rohan-Reyes/Hyper120)) so PowerKeeper stays enabled while listed apps get their target refresh rate.
+
+Edit `/data/adb/minthermal/refresh_rates.conf` (created automatically at install/apply, never overwritten):
+```
+com.google.android.youtube 120
+com.google.android.apps.maps 30
+```
+- One `<package_name> <hz>` pair per line (`1`–`240`). Blank lines and `#` comments are ignored.
+- YouTube (`com.google.android.youtube 120`) is seeded by default.
+- Re-sent every `REFRESH_POLL` seconds (default `15`) while the screen is on (`0` = send once on apply/reload).
+- Reload after editing without reverting everything: `sh /data/adb/modules/minthermal/mtt.sh reload`.
+- Revert sends `60` Hz for each previously applied package; PowerKeeper clears overrides on restart or reboot.
 
 ## Edited phone / hp-normal profiles (removed in v4.26)
 The bind-mounted edited profiles (`PHONE_PROFILE`, `HPN_PROFILE`, `PHONE_TARGET_DIR`, `PHONE_RESTART*`) are gone. The generators and the last generated files are kept in `legacy/bindmount/` of the source package. `sconfig` 5, 1, 50, 6 and 19 now load the ROM's own stock profiles.
