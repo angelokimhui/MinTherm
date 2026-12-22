@@ -426,6 +426,7 @@ func alive() bool {
 func setGlobals() {
 	irqSetup()
 	fullHzMode = conf.i("full_hz_mode", -1)
+	fullHzInterval = conf.i("full_hz_interval", 15)
 	state = conf.s("state", ".")
 	logPath = conf.s("log", state+"/mtt.log")
 	balNode, scNode = conf.s("bal_node", ""), conf.s("sc_node", "")
@@ -529,6 +530,9 @@ func main() {
 	if irqOn {
 		add(scrNode, 2)
 	}
+	if hzOn {
+		add(scrNode, 2) // screen on re-applies 120Hz at once
+	}
 	ev := make(chan struct{}, 1)
 	wev := make(chan struct{}, 1)
 	go readEvents(fd, kinds, ev, wev)
@@ -549,10 +553,27 @@ func main() {
 	if callMode != 1 || !balOn {
 		callT.Stop()
 	}
-	hzT := time.NewTicker(fullHzPoll * time.Second)
+	hzT := time.NewTimer(fullHzSettle)
 	if !hzOn {
 		hzT.Stop()
 	}
+	hzWasOff := false
+	// hzSync follows the screen: apply as soon as it comes on, once more after fullHzSettle, then every fullHzInterval.
+	hzSync := func() {
+		if !hzOn {
+			return
+		}
+		if screenOff() {
+			hzWasOff = true
+			hzT.Stop()
+		} else if hzWasOff {
+			hzWasOff = false
+			sfMode(fullHzMode)
+			hzT.Reset(fullHzSettle)
+			logf("120Hz: screen on, re-applied")
+		}
+	}
+	hzSync()
 	wdT := time.NewTimer(time.Hour)
 	wdT.Stop()
 	wdEvT := time.NewTimer(time.Hour) // debounce for watchdog events
@@ -627,8 +648,13 @@ func main() {
 				os.Remove(state + "/mttd.pid")
 				return
 			}
-			if !screenOff() { // HyperOS or a screen-off cycle may drop it
-				sfMode(fullHzMode)
+			if screenOff() {
+				hzWasOff = true
+				continue
+			}
+			sfMode(fullHzMode) // HyperOS may drop it
+			if fullHzInterval > 0 {
+				hzT.Reset(time.Duration(fullHzInterval) * time.Second)
 			}
 		case <-sig:
 			os.Remove(state + "/mttd.pid")
@@ -645,10 +671,12 @@ func main() {
 				time.Sleep(time.Second) // something keeps rewriting sconfig: back off like the shell loop
 			}
 			sync()
+			hzSync()
 		case <-scrT.C:
 			if !scrTrust && scrNode != "" && rdv(scrNode) == "0" {
 				sync()
 				wdSync()
+				hzSync()
 			}
 		case <-callT.C:
 			if !alive() {
@@ -667,6 +695,7 @@ func main() {
 				return
 			}
 			wdSync()
+			hzSync()
 			if wdActive && time.Now().After(wdMute) {
 				wdEvT.Reset(150 * time.Millisecond)
 			}

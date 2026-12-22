@@ -199,7 +199,7 @@ func buildConf() {
 		"cpuset_foreground": "CPUSET_FOREGROUND", "cpuset_background": "CPUSET_BACKGROUND", "cpuset_system_background": "CPUSET_SYSTEM_BACKGROUND",
 		"uclamp_background_max": "UCLAMP_BACKGROUND_MAX", "uclamp_foreground_max": "UCLAMP_FOREGROUND_MAX",
 		"call_mode": "CALL_MODE", "call_sconfig": "CALL_SCONFIG", "call_poll": "CALL_POLL", "screen_off_sconfig": "SCREEN_OFF_SCONFIG",
-		"irq_spread": "TW_IRQ_SPREAD", "irq_list": "IRQ_SPREAD_LIST",
+		"full_hz_interval": "FULL_120HZ_INTERVAL", "irq_spread": "TW_IRQ_SPREAD", "irq_list": "IRQ_SPREAD_LIST",
 		"watchdog": "WATCHDOG", "watch_screen_off": "WATCH_SCREEN_OFF", "watch_interval": "WATCH_INTERVAL", "watch_max_interval": "WATCH_MAX_INTERVAL"} {
 		set(k, C[v])
 	}
@@ -780,7 +780,7 @@ func writeMttdConf() {
 	var b strings.Builder
 	for _, k := range []string{"state", "log", "bal_node", "sc_node", "scr_node", "usb_node", "procfs", "map", "call_mode", "call_sconfig", "call_poll",
 		"screen_off_sconfig", "lock", "watchdog", "watch_screen_off", "watch_interval", "watch_max_interval", "irq_spread", "irq_list",
-		"full_hz_mode"} {
+		"full_hz_mode", "full_hz_interval"} {
 		fmt.Fprintf(&b, "%s=%s\n", k, conf[k])
 	}
 	os.WriteFile(state+"/mttd.conf", []byte(b.String()), 0644)

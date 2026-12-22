@@ -93,6 +93,8 @@ IRQ_SPREAD_LIST="ipcc_0@2 hfi@3 gpi_dmaa00000_gpii1@4 msm-vidc@5 xiaomi_tpsynapt
 # 1 = hold the whole screen at 120Hz for all apps. LTPO panels can still idle down.
 # Turning it back off may need a reboot to release the screen.
 FULL_120HZ=1
+# The lock is re-applied when the screen comes on and 2s later, then every this many seconds while it stays on. 0 = no periodic re-apply.
+FULL_120HZ_INTERVAL=15
 # Keep one core of the top cluster online (core_ctl min_cpus) so bursts do not wait for a core to unpause.
 TW_CPU_LATENCY=1
 # Replace the WALT touch boost values below (TW_INPUT_BOOST_FREQ, TW_INPUT_BOOST_MS)..

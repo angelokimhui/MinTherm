@@ -7,11 +7,15 @@ import (
 	"os/exec"
 	"regexp"
 	"strconv"
+	"time"
 )
 
-const fullHzPoll = 2 // seconds between re-checks while the screen is on
+const fullHzSettle = 2 * time.Second // second apply after the screen comes on
 
-var fullHzMode = -1 // SurfaceFlinger mode index handed to the service; -1 = off
+var (
+	fullHzMode     = -1 // SurfaceFlinger mode index handed to the service; -1 = off
+	fullHzInterval = 15 // seconds between re-applies while the screen is on; 0 = only when it comes on
+)
 
 // modeRe matches a display mode in "dumpsys display": SurfaceFlinger mode index, then fps.
 var modeRe = regexp.MustCompile(`id=\d+, parentModeId=-?\d+, sfModeId=(\d+), flags=[^,]*, width=\d+, height=\d+, fps=([0-9.]+)`)
