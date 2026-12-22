@@ -255,9 +255,9 @@ func screenOff() bool {
 	return scrAsleep
 }
 
-// inotify reader shared by the balance nodes and the watchdog targets: each watch descriptor has a kind mask
-// (1 = balance/sconfig logic, 2 = watchdog). Events are only delivered for writes made from user space.
-func readEvents(fd int, kinds map[int]int, bal, wd chan<- struct{}) {
+// inotify reader shared by the balance nodes, watchdog targets, and refresh_rates.conf directory watch: each watch descriptor
+// has a kind mask (1 = balance/sconfig logic, 2 = watchdog, 4 = refresh_rates.conf dir). Events are only delivered for writes made from user space.
+func readEvents(fd int, kinds map[int]int, bal, wd, ref chan<- struct{}, refName string) {
 	buf := make([]byte, 8192)
 	for {
 		n, err := syscall.Read(fd, buf)
@@ -270,17 +270,32 @@ func readEvents(fd int, kinds map[int]int, bal, wd chan<- struct{}) {
 		for off := 0; off+16 <= n; {
 			w := int(int32(uint32(buf[off]) | uint32(buf[off+1])<<8 | uint32(buf[off+2])<<16 | uint32(buf[off+3])<<24))
 			l := int(buf[off+12]) | int(buf[off+13])<<8 | int(buf[off+14])<<16 | int(buf[off+15])<<24
+			if off+16+l > n {
+				break
+			}
 			k := kinds[w]
-			if k&1 != 0 {
+			if k&1 != 0 && bal != nil {
 				select {
 				case bal <- struct{}{}:
 				default:
 				}
 			}
-			if k&2 != 0 {
+			if k&2 != 0 && wd != nil {
 				select {
 				case wd <- struct{}{}:
 				default:
+				}
+			}
+			if k&4 != 0 && ref != nil && refName != "" && l > 0 {
+				nameBytes := buf[off+16 : off+16+l]
+				if z := bytes.IndexByte(nameBytes, 0); z >= 0 {
+					nameBytes = nameBytes[:z]
+				}
+				if string(nameBytes) == refName {
+					select {
+					case ref <- struct{}{}:
+					default:
+					}
 				}
 			}
 			off += 16 + l
@@ -332,7 +347,7 @@ func diagScreen(secs int) {
 	if wd, err := syscall.InotifyAddWatch(fd, scrNode, syscall.IN_MODIFY|syscall.IN_CLOSE_WRITE); err != nil {
 		say("inotify watch on %s failed: %v", scrNode, err)
 	} else {
-		go readEvents(fd, map[int]int{wd: 1}, evc, make(chan struct{}, 1))
+		go readEvents(fd, map[int]int{wd: 1}, evc, make(chan struct{}, 1), nil, "")
 	}
 	say("screen test for %ds on %s (start value %s). Switch the screen off and on with the power button, a few times, a few seconds apart.", secs, scrNode, rdv(scrNode))
 	type tr struct {
@@ -526,9 +541,21 @@ func main() {
 	if irqOn {
 		add(scrNode, 2)
 	}
+	rev := make(chan struct{}, 1)
+	refName := ""
+	if refreshOn && refreshPath != "" {
+		refName = filepath.Base(refreshPath)
+		refDir := filepath.Dir(refreshPath)
+		if w, err := syscall.InotifyAddWatch(fd, refDir, syscall.IN_MODIFY|syscall.IN_CLOSE_WRITE|syscall.IN_MOVED_TO|syscall.IN_CREATE); err == nil {
+			kinds[w] |= 4
+			watched = append(watched, refName)
+		} else {
+			logl("WARN", "refresh: inotify watch on %s failed: %v", refDir, err)
+		}
+	}
 	ev := make(chan struct{}, 1)
 	wev := make(chan struct{}, 1)
-	go readEvents(fd, kinds, ev, wev)
+	go readEvents(fd, kinds, ev, wev, rev, refName)
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	hup := make(chan os.Signal, 1)
@@ -541,6 +568,9 @@ func main() {
 	if balOn {
 		sync()
 	}
+	if refreshOn {
+		refreshLoadCache(true)
+	}
 	irqFollow()
 	callT := time.NewTimer(time.Duration(callPoll) * time.Second)
 	if callMode != 1 || !balOn {
@@ -550,6 +580,8 @@ func main() {
 	if !refTimerOn {
 		refT.Stop()
 	}
+	refEvT := time.NewTimer(time.Hour) // debounce for refresh_rates.conf edits
+	refEvT.Stop()
 	wdT := time.NewTimer(time.Hour)
 	wdT.Stop()
 	wdEvT := time.NewTimer(time.Hour) // debounce for watchdog events
@@ -621,7 +653,17 @@ func main() {
 			sync()
 			if refreshOn {
 				refreshSetup()
-				refreshSendAll(false)
+				refreshReload(true)
+			}
+		case <-rev:
+			if !alive() {
+				os.Remove(state + "/mttd.pid")
+				return
+			}
+			refEvT.Reset(150 * time.Millisecond)
+		case <-refEvT.C:
+			if refreshOn {
+				refreshReload(true)
 			}
 		case <-refT.C:
 			if !alive() {
@@ -629,7 +671,7 @@ func main() {
 				return
 			}
 			if refTimerOn && !screenOff() {
-				refreshSendAll(false)
+				refreshSendCached(false)
 			}
 			if refTimerOn {
 				refT.Reset(time.Duration(refreshPoll) * time.Second)

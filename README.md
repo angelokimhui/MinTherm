@@ -96,8 +96,9 @@ com.google.android.apps.maps 30
 ```
 - One `<package_name> <hz>` pair per line (`1`–`240`). Blank lines and `#` comments are ignored.
 - YouTube (`com.google.android.youtube 120`) is seeded by default.
-- Re-sent every `REFRESH_POLL` seconds (default `15`) while the screen is on (`0` = send once on apply/reload).
-- Reload after editing without reverting everything: `sh /data/adb/modules/minthermal/mtt.sh reload`.
+- Entries are cached in memory and watched with native `inotify` (handles both direct writes and atomic saves), so editing `refresh_rates.conf` reloads and re-sends automatically with zero disk reads between edits.
+- Re-sent from cache every `REFRESH_POLL` seconds (default `15`) while the screen is on (`0` = send on apply, file edit, or reload only).
+- Manual reload if needed: `sh /data/adb/modules/minthermal/mtt.sh reload`.
 - Revert sends `60` Hz for each previously applied package; PowerKeeper clears overrides on restart or reboot.
 
 ## Edited phone / hp-normal profiles (removed in v4.26)

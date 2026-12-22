@@ -31,10 +31,12 @@ com.google.android.youtube 120
 `
 
 var (
-	refreshOn   bool
-	refreshPoll int
-	refreshPath string
-	pkgRe       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+	refreshOn     bool
+	refreshPoll   int
+	refreshPath   string
+	refreshCache  []refreshEntry
+	refreshLoaded bool
+	pkgRe         = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
 )
 
 type refreshEntry struct {
@@ -117,27 +119,48 @@ func sendRefreshBroadcast(pkg string, hz int) error {
 	).Run()
 }
 
-func refreshSendAll(verbose bool) (int, int) {
+func refreshLoadCache(verbose bool) ([]refreshEntry, int) {
+	entries, bad := parseRefreshList(refreshPath)
+	refreshCache = entries
+	refreshLoaded = true
+	if bad > 0 && verbose {
+		logl("WARN", "refresh: skipped %d invalid line(s) in %s", bad, refreshPath)
+	}
+	return entries, bad
+}
+
+func refreshSendCached(verbose bool) (int, int) {
+	if !refreshLoaded {
+		refreshLoadCache(verbose)
+	}
+	if len(refreshCache) == 0 {
+		return 0, 0
+	}
 	if !has("am") {
 		if verbose {
-			out("refresh: 'am' command not found, skipped")
+			logl("WARN", "refresh: 'am' command not found, skipped")
 		}
 		return 0, 0
 	}
-	entries, bad := parseRefreshList(refreshPath)
-	if bad > 0 && verbose {
-		out("refresh: skipped %d invalid line(s) in %s", bad, refreshPath)
-	}
 	ok, fail := 0, 0
-	for _, e := range entries {
+	for _, e := range refreshCache {
 		if err := sendRefreshBroadcast(e.pkg, e.hz); err != nil {
 			fail++
 			if verbose {
-				out("refresh: failed broadcast for %s (%dHz): %v", e.pkg, e.hz, err)
+				logl("WARN", "refresh: failed broadcast for %s (%dHz): %v", e.pkg, e.hz, err)
 			}
 		} else {
 			ok++
 		}
+	}
+	return ok, fail
+}
+
+func refreshReload(verbose bool) (int, int) {
+	entries, _ := refreshLoadCache(verbose)
+	ok, fail := refreshSendCached(verbose)
+	if verbose {
+		logf("refresh: reloaded %s (%d entry/entries, %d sent, %d failed)", refreshPath, len(entries), ok, fail)
 	}
 	return ok, fail
 }

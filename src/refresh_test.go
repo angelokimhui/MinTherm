@@ -38,3 +38,33 @@ com.bad.extra 120 extra
 		t.Fatalf("unexpected entry[1]: %+v", entries[1])
 	}
 }
+
+func TestRefreshCache(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "refresh_rates.conf")
+	if err := os.WriteFile(p, []byte("com.google.android.youtube 120\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	origPath := refreshPath
+	defer func() {
+		refreshPath = origPath
+		refreshCache = nil
+		refreshLoaded = false
+	}()
+	refreshPath = p
+	refreshLoadCache(false)
+	if len(refreshCache) != 1 || refreshCache[0].hz != 120 {
+		t.Fatalf("unexpected initial cache: %+v", refreshCache)
+	}
+	if err := os.WriteFile(p, []byte("com.google.android.apps.maps 30\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Cache should remain unchanged until explicitly reloaded (by inotify or SIGHUP).
+	if len(refreshCache) != 1 || refreshCache[0].pkg != "com.google.android.youtube" {
+		t.Fatalf("cache changed unexpectedly without reload: %+v", refreshCache)
+	}
+	refreshLoadCache(false)
+	if len(refreshCache) != 1 || refreshCache[0].pkg != "com.google.android.apps.maps" || refreshCache[0].hz != 30 {
+		t.Fatalf("cache did not update after reload: %+v", refreshCache)
+	}
+}
