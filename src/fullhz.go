@@ -9,7 +9,7 @@ import (
 	"strconv"
 )
 
-const fullHzPoll = 15 // seconds between re-checks while the screen is on
+const fullHzPoll = 2 // seconds between re-checks while the screen is on
 
 var fullHzMode = -1 // SurfaceFlinger mode index handed to the service; -1 = off
 
