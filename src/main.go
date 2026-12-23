@@ -60,6 +60,7 @@ func logf(f string, a ...any) { logl("INFO", f, a...) }
 
 // logl writes one log line with a level (INFO, WARN, ERROR, FAIL).
 func logl(lv, f string, a ...any) {
+	rotateLog() // the service runs for days, so trimming only at apply is not enough
 	fh, err := os.OpenFile(logPath, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0644)
 	if err != nil {
 		return
@@ -557,7 +558,7 @@ func main() {
 	if !hzOn {
 		hzT.Stop()
 	}
-	hzWasOff := false
+	hzWasOff, hzBlind := false, false
 	var hz holder // zero value: watch for the unlock first
 	// hzSync follows the screen: apply as soon as it comes on, then let the holder watch for the unlock.
 	hzSync := func() {
@@ -571,7 +572,7 @@ func main() {
 			hzWasOff = false
 			sfMode(fullHzMode)
 			hz.screenOn()
-			hzT.Reset(time.Second)
+			hzT.Reset(fullHzFirst)
 			logf("120Hz: screen on, re-applied")
 		}
 	}
@@ -657,6 +658,10 @@ func main() {
 			locked, known := false, true
 			if hz.phase == hzLocked {
 				locked, known = keyguardShowing(dumpsys("window", "policy"))
+			}
+			if !known && !hzBlind {
+				hzBlind = true
+				logl("WARN", "120Hz: lock state not readable, re-applying on a timer instead")
 			}
 			was := hz.phase
 			apply, next := hz.tick(locked, known, time.Duration(fullHzInterval)*time.Second)

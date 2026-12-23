@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-const fullHzSettle = 2 * time.Second // second apply after the screen comes on
+const (
+	fullHzSettle = 2 * time.Second        // second apply after an unlock
+	fullHzFirst  = 300 * time.Millisecond // first lock check after the screen comes on
+)
 
 var (
 	fullHzMode     = -1 // SurfaceFlinger mode index handed to the service; -1 = off
@@ -85,10 +88,22 @@ func keyguardShowing(dump string) (showing, known bool) {
 
 var showingRe = regexp.MustCompile(`(?m)^\s*showing=(true|false)`)
 
+// lockWait spaces the lock checks: quick while an unlock is likely (first 10s), then 1s up to 30s, then 3s.
+func lockWait(n int) time.Duration {
+	switch {
+	case n <= 20:
+		return 500 * time.Millisecond
+	case n <= 40:
+		return time.Second
+	}
+	return 3 * time.Second
+}
+
 // holder decides when to re-apply after the screen comes on: at once, again on unlock and 2s later, then on the interval.
 type holder struct {
 	phase int // hzLocked, hzSettle, hzSteady
 	tries int // re-applies left when the lock state cannot be read
+	waits int // lock checks made since the screen came on
 }
 
 const (
@@ -113,7 +128,8 @@ func (h *holder) tick(locked, known bool, interval time.Duration) (apply bool, n
 			return true, fullHzSettle
 		}
 		if locked {
-			return false, time.Second
+			h.waits++
+			return false, lockWait(h.waits)
 		}
 		h.phase = hzSettle
 		return true, fullHzSettle

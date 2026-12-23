@@ -317,8 +317,7 @@ func ensure(p string) {
 		f.Close()
 	}
 }
-func touch(p string)      { os.WriteFile(p, nil, 0644) }
-func appendOnce(p string) {}
+func touch(p string) { os.WriteFile(p, nil, 0644) }
 
 func bootID() string {
 	if b := readFirst(bootIDFile); b != "" {
