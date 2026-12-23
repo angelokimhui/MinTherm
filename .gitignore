@@ -9,3 +9,6 @@ out/
 
 # OS files
 .DS_Store
+
+# Compiled service, built by the workflow or: sh src/build.sh
+bin/mttd

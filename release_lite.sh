@@ -5,6 +5,7 @@
 set -e
 V=${1:?version, e.g. v4.22}; OUT=${2:?out dir}
 HERE=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d); mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+[ -f "$HERE/bin/mttd" ] || { echo "bin/mttd is missing: run  sh src/build.sh  first"; exit 1; }
 case $V in v*) N=${V#v}; N=$(echo "$N" | tr -d .);; *) echo "version must look like v4.22"; exit 1;; esac
 M="$W/m"; mkdir -p "$M/bin" "$M/META-INF"
 cp -R "$HERE/META-INF/." "$M/META-INF/"
