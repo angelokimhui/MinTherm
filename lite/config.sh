@@ -31,6 +31,6 @@ CALL_MODE=1
 # sconfig used while a call is active.
 CALL_SCONFIG=5
 # Seconds between call checks (one dumpsys telephony.registry per check).
-CALL_POLL=5
+CALL_POLL=10
 # Screen off (thermal_message/screen_state is 0): sconfig is forced to this value (1 = huanji profile). -1 = off. If your config.conf still has the old value 5, change it to 1.
 SCREEN_OFF_SCONFIG=1

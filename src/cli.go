@@ -155,7 +155,7 @@ func buildConf() {
 		C["WATCH_MAX_INTERVAL"] = C["WATCH_INTERVAL"]
 	}
 	if v := g("CALL_POLL", ""); !isNum(v) || v == "0" {
-		C["CALL_POLL"] = "5"
+		C["CALL_POLL"] = "10"
 	}
 	if !isNum(g("CALL_SCONFIG", "")) {
 		C["CALL_MODE"], C["CALL_SCONFIG"] = "0", "5"

@@ -438,11 +438,11 @@ func setGlobals() {
 			balMap[p[0]] = p[1]
 		}
 	}
-	callMode, callSc, callPoll = conf.i("call_mode", 0), conf.i("call_sconfig", 5), conf.i("call_poll", 5)
+	callMode, callSc, callPoll = conf.i("call_mode", 0), conf.i("call_sconfig", 5), conf.i("call_poll", 10)
 	scrOff = conf.i("screen_off_sconfig", -1)
 	lock = conf.i("lock", 0) == 1
 	if callPoll < 1 {
-		callPoll = 5
+		callPoll = 10
 	}
 	wdOn = conf.i("watchdog", 0) == 1
 	wdScr = conf.i("watch_screen_off", 0) == 1
