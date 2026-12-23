@@ -88,12 +88,12 @@ func keyguardShowing(dump string) (showing, known bool) {
 
 var showingRe = regexp.MustCompile(`(?m)^\s*showing=(true|false)`)
 
-// lockWait spaces the lock checks: quick while an unlock is likely (first 10s), then 1s up to 30s, then 3s.
+// lockWait spaces the lock checks: quick while an unlock is likely (first 10s), then 1s up to 15s, then 3s.
 func lockWait(n int) time.Duration {
 	switch {
 	case n <= 20:
 		return 500 * time.Millisecond
-	case n <= 40:
+	case n <= 25:
 		return time.Second
 	}
 	return 3 * time.Second

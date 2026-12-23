@@ -43,7 +43,7 @@ func TestHolderUnlock(t *testing.T) {
 }
 
 func TestLockWaitBacksOff(t *testing.T) {
-	for n, want := range map[int]time.Duration{1: 500 * time.Millisecond, 20: 500 * time.Millisecond, 21: time.Second, 41: 3 * time.Second} {
+	for n, want := range map[int]time.Duration{1: 500 * time.Millisecond, 20: 500 * time.Millisecond, 21: time.Second, 25: time.Second, 26: 3 * time.Second} {
 		if got := lockWait(n); got != want {
 			t.Fatalf("check %d: %v, want %v", n, got, want)
 		}
