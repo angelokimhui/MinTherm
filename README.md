@@ -90,14 +90,14 @@ Property tweaks need `resetprop`; without it they are skipped. Settings-provider
 On by default. Holds the whole screen at 120Hz for all apps. LTPO panels can still idle down. Turning it off may need a reboot to release the screen.
 
 ## Edited phone / hp-normal profiles (removed in v4.26)
-The bind-mounted edited profiles (`PHONE_PROFILE`, `HPN_PROFILE`, `PHONE_TARGET_DIR`, `PHONE_RESTART*`) are gone. The generators and the last generated files are kept in `legacy/bindmount/` of the source package. `sconfig` 5, 1, 50, 6 and 19 now load the ROM's own stock profiles.
+The bind-mounted edited profiles (`PHONE_PROFILE`, `HPN_PROFILE`, `PHONE_TARGET_DIR`, `PHONE_RESTART*`) are gone. `sconfig` 5, 1, 50, 6 and 19 now load the ROM's own stock profiles.
 
 ## Native service (`NATIVE_WATCHER=1`)
 The balance_mode / sconfig logic (call and screen-off overrides), the call detection, the drift watchdog and the `call` / `screen` diagnostics run in a static arm64 binary, `bin/mttd`. It uses `inotify` directly, so there are no forks and no wakeups while nothing changes; the only timers are the call check (`CALL_POLL`) and the watchdog (`WATCH_INTERVAL`, backing off to `WATCH_MAX_INTERVAL`). `mtt.sh` only writes `state/mttd.conf`, starts and stops the service and records the original `sconfig` for revert.
 
 If `bin/mttd` will not run, the log and the apply output say so and the balance_mode sync and the watchdog stay off (there is no shell fallback any more).
 
-Source and notes for rebuilding: `src/main.go`, `src/README.md`, `src/build.sh`. The old shell implementation is kept for reference only in `legacy/watcher.sh.ref`.
+Source and notes for rebuilding: `src/main.go`, `src/README.md`, `src/build.sh`.
 
 ## Changed in v4.7
 Screen off now forces `sconfig` 5 (the phone / power-saving profile) by default (`SCREEN_OFF_SCONFIG=5`, was 27). An existing `config.conf` keeps its old value: edit that line to 5.
@@ -106,7 +106,7 @@ Screen off now forces `sconfig` 5 (the phone / power-saving profile) by default 
 The watchdog is now driven by inotify events on its nodes (the timer is only a safety net) and is paused while the screen is off. New `WATCH_SCREEN_OFF` switch. New command `sh mtt.sh screen [seconds]` tests how `screen_state` follows the screen (see below). The performance cores of the phone profile are capped at 1555200 / 1555200 / 1363200 kHz (v4.5).
 
 ## Changed in v4.4
-The shell watcher, app/call detection, diagnostics and watchdog were moved out of `mtt.sh` into `legacy/watcher.sh.ref` (reference only). The binary now also runs the watchdog and the `app` / `call` diagnostics. `WATCH_FULL_INTERVAL` is gone.
+The shell watcher, app/call detection, diagnostics and watchdog were moved out of `mtt.sh`. The binary now also runs the watchdog and the `app` / `call` diagnostics. `WATCH_FULL_INTERVAL` is gone.
 
 ## Changed in v4.3
 The native watcher caches the app list and reloads it on save or `mtt.sh reload` instead of re-reading it on every check.

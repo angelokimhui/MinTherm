@@ -1,6 +1,6 @@
 # Dev notes
-- `sh release.sh vX.Y <outdir>` builds both zips (module is comment-stripped, no src/legacy/generators/README).
-- Go service: `sh src/build.sh` (Go >= 1.24) rebuilds bin/mttd. Generators (retired in v4.26): legacy/bindmount/gen_phone.py, gen_hpn.py (see their headers).
+- `sh release.sh vX.Y <outdir>` builds both zips (module is comment-stripped, no src/README).
+- Go service: `sh src/build.sh` (Go >= 1.24) rebuilds bin/mttd.
 - Sandbox test: MTT_TEST=1 with MTT_SYS, MTT_PROCSYS, MTT_CPUCTL, MTT_CPUSET, MTT_PROC, MTT_BOOTID, MTT_CONF_DIR_TEST, MTT_SVCDIR, MTT_MTTD overrides.
 - Full docs: README.md.
 - Native engine (src/engine.go): `mttd <state/engine.conf> engine bcl-apply|bcl-revert|bcl-scan[-v]|extras|conflicts`. mtt.sh writes engine.conf (write_engine_conf) and calls it through eng(). Same state files as before (zones.list, tweak.list, targets.list). Stage 1 = BCL zones, GPU/UFS, CPU split, uclamp, conflict check. Next: thermal/perf mounts, tweak groups, ledger revert.

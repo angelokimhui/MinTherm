@@ -1,7 +1,7 @@
 # mttd - native binary of Minimal Thermal Tweak
 
 `src/` holds the complete Go source for `bin/mttd` (pure stdlib, Go 1.24+). Rebuild with `sh src/build.sh` (static arm64 binary, `CGO_ENABLED=0`).
-The old shell implementation is kept for reference only in `legacy/watcher.sh.ref` (not run).
+
 
 ## Source layout
 | File | Responsibility |

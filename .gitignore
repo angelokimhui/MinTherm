@@ -7,9 +7,5 @@ dist/
 out/
 *.zip
 
-# Python cache (for legacy generators)
-__pycache__/
-*.pyc
-
 # OS files
 .DS_Store
