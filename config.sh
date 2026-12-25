@@ -142,9 +142,9 @@ TW_SCHED_DOWNMIGRATE=65
 # core_ctl min_cpus for the top cluster (TW_CPU_LATENCY).
 TW_CORE_CTL_PRIME_MIN=1
 # WALT input_boost_freq: one value per CPU 0-7, in kHz (TW_INPUT_BOOST).
-TW_INPUT_BOOST_FREQ="1363200 0 0 0 0 0 1689600 0"
+TW_INPUT_BOOST_FREQ="1555200 0 0 0 0 0 1958400 0"
 # WALT input_boost_ms (TW_INPUT_BOOST).
-TW_INPUT_BOOST_MS=100
+TW_INPUT_BOOST_MS=150
 # Kernel printk_ratelimit.
 TW_PRINTK_RATELIMIT=5
 # vm.stat_interval in seconds.
