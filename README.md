@@ -139,7 +139,7 @@ Three ROM perf configs are edited (conf/perf/gen_perf.py, see MANIFEST) and bind
 |---|---|---|
 | PERF_CPUSET_LOCK=1 | commonresourceconfigs.xml, miperf_contable.xml | cpuset nodes and top-app/background cpu.shares point to /dev/null: the HAL can no longer rewrite them on app launch |
 | PERF_PRIME_BOOST_OFF=1 | perfboostsconfig.xml (sun) | removes prime min-freq and prime up/down-migrate boosts, sets prime lock_min_cores 0 |
-| CPUSET_SPLIT=1 | CPUSET_FOREGROUND/BACKGROUND/SYSTEM_BACKGROUND, UCLAMP_* | foreground 0-5, background and system-background 1-4, uclamp caps |
+| CPUSET_SPLIT=1 | CPUSET_FOREGROUND/BACKGROUND/SYSTEM_BACKGROUND, UCLAMP_* | foreground 0-7, background 0-1, system-background 0-2, uclamp caps |
 | PERF_RESTART=1 | PERF_RESTART_PROCS | restart services after mounting |
 
 Revert (or reboot) undoes everything. Unverified on device: /dev/null node paths in the HAL, camera with frozen shares, app launch speed. Existing config.conf gets the new keys appended; set SCREEN_OFF_SCONFIG=5 by hand.

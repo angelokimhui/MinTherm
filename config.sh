@@ -17,10 +17,10 @@ BCL_ENABLE=1
 BCL_PATTERNS="bcl ibat"
 
 # ---- CPU split
-# Keeps everything that is not the top app off the prime cores (cpu6-7). Applied once and undone on revert (the watchdog keeps it in place if enabled).
-# The top-app group keeps all cores. Empty = leave that group alone.
+# Restricts background and system-background tasks to the non-prime cores; foreground and top-app may also use cpu6-7. Applied once and undone on revert (the watchdog keeps it in place if enabled).
+# The top-app group is left untouched. Empty = leave that group alone.
 CPUSET_SPLIT=1
-CPUSET_FOREGROUND="0-5"
+CPUSET_FOREGROUND="0-7"
 CPUSET_BACKGROUND="0-1"
 CPUSET_SYSTEM_BACKGROUND="0-2"
 # Ceiling in percent for the CPU frequency that background / foreground tasks ask for (uclamp.max). 0 = leave alone.
