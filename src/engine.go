@@ -265,12 +265,14 @@ func (e *engine) bclRevert() {
 			continue
 		}
 		name := filepath.Base(p[0])
-		if !writable(p[0] + "/mode") {
+		mode := p[0] + "/mode"
+		if !writable(mode) {
 			say("WARN", "BCL: %s no longer writable, skipped", name)
 			continue
 		}
-		os.WriteFile(p[0]+"/mode", []byte(p[2]+"\n"), 0644)
-		if readTrim(p[0]+"/mode") == p[2] {
+		os.Chmod(mode, 0644) // unlock first: apply chmod-locked it 444; revertChmod restores the saved mode later
+		os.WriteFile(mode, []byte(p[2]+"\n"), 0644)
+		if readTrim(mode) == p[2] {
 			say("INFO", "BCL: restored %s (%s) -> %s", name, p[1], p[2])
 		} else {
 			say("ERROR", "BCL: FAILED to restore %s (%s)", name, p[1])
