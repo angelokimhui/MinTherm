@@ -36,6 +36,7 @@ Only BCL zones are switched off (zones with a critical trip and low-voltage leve
 | screen-off override (`SCREEN_OFF_SCONFIG=1`) | `sconfig` = 1 (huanji) while `screen_state` is 0, any `balance_mode` | revert or reboot |
 | thermal profile (`THERMAL_SCONFIG=6`, `THERMAL_SCONFIG_LOCK=1`) | `sconfig` written and chmod-locked; only used when the device has no `balance_mode` node | revert or reboot |
 | full 120Hz (`FULL_120HZ=1`, on by default) | holds the whole screen at 120Hz via SurfaceFlinger; re-applied at screen-on, again on unlock and 2s later, then every `FULL_120HZ_INTERVAL` seconds (15; 0 = off) |
+| touch report rate (`TW_TOUCH_RATE=1`, on by default) | Xiaomi TouchFeature HAL (`/dev/xiaomi-touch`, modes 1011/1085): 135 (stock) / 240 (game) / 300 Hz (game super); default 300 (`TW_TOUCH_RATE_HZ`), dynamic rate off, re-applied while the screen is on | revert or reboot |
 | GPU throttling off, UFS clock gating / auto-hibernate off, GPU idle timer (`GPU_THROTTLING_OFF`, `UFS_CLKGATE_OFF`, `UFS_AUTO_HIBERN8_OFF`, `GPU_IDLE_TIMER` / `GPU_IDLE_TIMER_MS`) | kgsl / ufshc sysfs nodes | revert or reboot |
 | runtime tweaks (`TWEAKS`, see below) | sysfs / procfs writes, `resetprop` (never persisted), `ctl.stop` of logger services, Android settings (backed up) | revert or reboot (settings: revert) |
 | its own state | `state/`, `mtt.log` in the module folder | uninstall |
@@ -69,6 +70,7 @@ would change.
 | `TW_VM` | 1 | `stat_interval`, `dirty_ratio`, `dirty_expire_centisecs`, `dirty_writeback_centisecs` (`TW_VM_DIRTY_WRITEBACK`, `TW_VM_*`) |
 | `TW_CPU_LATENCY` | 1 | top-cluster `core_ctl/min_cpus` (`TW_CORE_CTL_PRIME_MIN`) |
 | `TW_INPUT_BOOST` | 1 | WALT `input_boost_freq` / `input_boost_ms` (`TW_INPUT_BOOST_FREQ`, `TW_INPUT_BOOST_MS`) |
+| `TW_TOUCH_RATE` | 1 | Xiaomi TouchFeature HAL report rate 135 (stock) / 240 (game) / 300 (game super); `TW_TOUCH_RATE_HZ` (default 300), turns dynamic report rate (mode 1085) off and `mttd` re-checks it while the screen is on |
 | `TW_NET_BBR` | 1 | `tcp_congestion_control` bbr, only if the kernel lists it |
 | `TW_SETTINGS` | 1 | Android settings: background Wi-Fi/BLE scanning off (`TW_SETTINGS_SCAN_OFF`), `force_enable_pss_profiling`, `activity_starts_logging_enabled` and `network_recommendations_enabled` off (`TW_SETTINGS_TRIM`), `cached_apps_freezer` enabled (`TW_SETTINGS_FREEZER`), plus your own list (`TW_SETTINGS_CUSTOM`). Settings survive reboots, so originals are saved to `/data/adb/minthermal/settings.backup` before the first change and restored by revert, uninstall, or switching the group off and applying. |
 | `TW_LOG_TAGS` | 1 | every `log.tag.*` property at `D` set to `I` |
@@ -88,6 +90,9 @@ Property tweaks need `resetprop`; without it they are skipped. Settings-provider
 
 ## Full 120Hz (`FULL_120HZ=1`)
 On by default. Holds the whole screen at 120Hz for all apps. LTPO panels can still idle down. Turning it off may need a reboot to release the screen.
+
+## Touch report rate (`TW_TOUCH_RATE=1`)
+On by default. Asks the Xiaomi TouchFeature HAL (`vendor.xiaomi.hw.touchfeature.ITouchFeature/default`, `/dev/xiaomi-touch` mode 1011 `THP_HAL_REPORT_RATE`) for a higher touch report rate. Supported values are 135 Hz (stock/normal), 240 Hz (game) and 300 Hz (game super); the default `TW_TOUCH_RATE_HZ=300` is the highest. It also turns mode 1085 `THP_Dynamic_Report_Rate` off so Xiaomi's scheduler does not switch the rate to 240 Hz; `mttd` re-writes the target every 5 s while the screen is on (and immediately on screen-on events) because the HAL's rate readback is unreliable. The original rate (and dynamic-mode state) is saved to `state/touchrate.list` and restored on revert; reboot resets it. Needs the HAL (skipped when unavailable).
 
 ## Edited phone / hp-normal profiles (removed in v4.26)
 The bind-mounted edited profiles (`PHONE_PROFILE`, `HPN_PROFILE`, `PHONE_TARGET_DIR`, `PHONE_RESTART*`) are gone. `sconfig` 5, 1, 50, 6 and 19 now load the ROM's own stock profiles.

@@ -166,6 +166,17 @@ func cmdCheck() int {
 	}
 	grp("irq spread", n0, b0)
 
+	n0, b0 = total0()
+	if checked, bad, msg := checkTouchRate(); checked > 0 {
+		for i := 0; i < checked-bad; i++ {
+			ok()
+		}
+		if bad > 0 {
+			flag("touch rate", "%s", msg)
+		}
+	}
+	grp("touch rate", n0, b0)
+
 	if balOK() {
 		p("[sconfig] balance_mode=%s sconfig=%s (the service decides this from balance_mode, screen, call)", rdv(balNode), rdv(scNode))
 	}

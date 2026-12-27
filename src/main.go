@@ -54,6 +54,7 @@ var (
 	wdOn        bool
 	wdScr       bool // keep watching while the screen is off
 	wdIv, wdMax int
+	touchRateHz int // >0: re-apply this report rate while the screen is on
 )
 
 func logf(f string, a ...any) { logl("INFO", f, a...) }
@@ -445,6 +446,10 @@ func setGlobals() {
 		callPoll = 10
 	}
 	wdOn = conf.i("watchdog", 0) == 1
+	touchRateHz = conf.i("touch_rate_hz", 0)
+	if _, _, _, ok := touchRateState(); !ok {
+		touchRateHz = 0
+	}
 	wdScr = conf.i("watch_screen_off", 0) == 1
 	wdIv, wdMax = conf.i("watch_interval", 10), conf.i("watch_max_interval", 60)
 	if wdIv < 1 {
@@ -534,6 +539,9 @@ func main() {
 	if hzOn {
 		add(scrNode, 2) // screen on re-applies 120Hz at once
 	}
+	if touchRateHz > 0 {
+		add(scrNode, 2) // screen on re-checks the touch report rate at once
+	}
 	ev := make(chan struct{}, 1)
 	wev := make(chan struct{}, 1)
 	go readEvents(fd, kinds, ev, wev)
@@ -577,6 +585,21 @@ func main() {
 		}
 	}
 	hzSync()
+	touchRateSync := func() {
+		if touchRateHz <= 0 || screenOff() {
+			return
+		}
+		changed, err := touchRateEnforce(touchRateHz)
+		if err != nil {
+			logf("touch rate: re-apply failed: %v", err)
+		} else if changed {
+			logf("touch rate: re-applied %d Hz (dynamic rate was on)", touchRateHz)
+		}
+	}
+	trT := time.NewTicker(5 * time.Second)
+	if touchRateHz <= 0 {
+		trT.Stop()
+	}
 	wdT := time.NewTimer(time.Hour)
 	wdT.Stop()
 	wdEvT := time.NewTimer(time.Hour) // debounce for watchdog events
@@ -714,9 +737,12 @@ func main() {
 			}
 			wdSync()
 			hzSync()
+			touchRateSync()
 			if wdActive && time.Now().After(wdMute) {
 				wdEvT.Reset(150 * time.Millisecond)
 			}
+		case <-trT.C:
+			touchRateSync()
 		case <-wdEvT.C:
 			if wdActive {
 				wdRun()

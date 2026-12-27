@@ -110,6 +110,10 @@ FULL_120HZ_INTERVAL=15
 TW_CPU_LATENCY=1
 # Replace the WALT touch boost values below (TW_INPUT_BOOST_FREQ, TW_INPUT_BOOST_MS)..
 TW_INPUT_BOOST=1
+# Ask the Xiaomi TouchFeature HAL for a higher touch report rate: 135 (stock/normal), 240 (game) or 300 (game super).
+# Runtime only: the original rate is restored by revert, and reboot resets it.
+TW_TOUCH_RATE=1
+TW_TOUCH_RATE_HZ=300
 # Use TCP BBR congestion control (only if the kernel offers it).
 TW_NET_BBR=1
 # Change Android settings (persist across reboots). Originals are saved to /data/adb/minthermal/settings.backup before the first change and put back by revert (Action), by uninstall, or by turning this off and applying.

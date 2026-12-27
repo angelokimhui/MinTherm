@@ -209,6 +209,11 @@ func buildConf() {
 	} else {
 		set("lock", "0")
 	}
+	tr := "0"
+	if on("TWEAKS") && on("TW_TOUCH_RATE") && touchReportRates[atoi(C["TW_TOUCH_RATE_HZ"])] {
+		tr = C["TW_TOUCH_RATE_HZ"]
+	}
+	set("touch_rate_hz", tr)
 	setGlobals()
 }
 
@@ -341,7 +346,7 @@ func isApplied() bool {
 func resetState() {
 	for _, f := range []string{"applied", "zones.list", "freq.list", "watch.pid", "balsync.pid", "chmod.list", "bal_prev", "bal.kick", "incall",
 		"mttd.pid", "mttd.conf", "mounts.list", "restart.list", "mask.cand", "tweak.list", "props.list",
-		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list", "fullhz.list"} {
+		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list", "fullhz.list", "touchrate.list"} {
 		os.Remove(state + "/" + f)
 	}
 	os.RemoveAll(state + "/mask")
@@ -656,6 +661,7 @@ func cmdApply(boot bool) {
 	step("tweaks", func() { applyTweaks(e) })
 	step("irq spread", applyIRQ)
 	step("120Hz", applyFullHz)
+	step("touch rate", applyTouchRate)
 	step("misc", func() { applyMisc(e) })
 	step("native service", startNative)
 	if !lite {
@@ -701,6 +707,7 @@ func cmdRevert() {
 	step("tweaks", revertTweaks)
 	step("irq spread", revertIRQ)
 	step("120Hz", revertFullHz)
+	step("touch rate", revertTouchRate)
 	step("settings", revertSettings)
 	resetState()
 	out("Reverted. BCL zones, kernel nodes, properties, settings and the thermal profile are back to their original state.")
@@ -726,6 +733,9 @@ func cmdStatus() {
 		}
 		if exists(state + "/fullhz.list") {
 			p("  120Hz    : whole screen")
+		}
+		if orig, target, _, ok := touchRateState(); ok {
+			p("  touch    : report rate %d Hz (was %d Hz)", target, orig)
 		}
 	} else {
 		p("NOT applied (this boot)")
@@ -780,8 +790,14 @@ func writeMttdConf() {
 	var b strings.Builder
 	for _, k := range []string{"state", "log", "bal_node", "sc_node", "scr_node", "usb_node", "procfs", "map", "call_mode", "call_sconfig", "call_poll",
 		"screen_off_sconfig", "lock", "watchdog", "watch_screen_off", "watch_interval", "watch_max_interval", "irq_spread", "irq_list",
-		"full_hz_mode", "full_hz_interval"} {
-		fmt.Fprintf(&b, "%s=%s\n", k, conf[k])
+		"full_hz_mode", "full_hz_interval", "touch_rate_hz"} {
+		v := conf[k]
+		if k == "touch_rate_hz" {
+			if _, _, _, ok := touchRateState(); !ok {
+				v = "0"
+			}
+		}
+		fmt.Fprintf(&b, "%s=%s\n", k, v)
 	}
 	os.WriteFile(state+"/mttd.conf", []byte(b.String()), 0644)
 }
@@ -789,7 +805,11 @@ func writeMttdConf() {
 func startNative() {
 	wd := on("WATCHDOG") && fileSize(state+"/targets.list") > 0
 	hz := conf["full_hz_mode"] != ""
-	if !balOK() && !wd && !hz && !(on("TW_IRQ_SPREAD") && exists(scrNode)) {
+	tr := conf["touch_rate_hz"] != "" && conf["touch_rate_hz"] != "0"
+	if _, _, _, ok := touchRateState(); !ok {
+		tr = false
+	}
+	if !balOK() && !wd && !hz && !tr && !(on("TW_IRQ_SPREAD") && exists(scrNode)) {
 		if on("WATCHDOG") {
 			out("watchdog: nothing to watch")
 		}
@@ -843,6 +863,9 @@ func startNative() {
 	}
 	if hz {
 		bs = append(bs, "120Hz hold")
+	}
+	if tr {
+		bs = append(bs, "touch rate "+conf["touch_rate_hz"]+"Hz")
 	}
 	if wd {
 		s := fmt.Sprintf("watchdog on write events + timer %ss (backs off to %ss)", cf("WATCH_INTERVAL"), cf("WATCH_MAX_INTERVAL"))

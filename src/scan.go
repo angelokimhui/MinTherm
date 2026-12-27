@@ -49,6 +49,7 @@ func cmdScan(verbose bool) {
 	}
 	scanIRQ()
 	scanFullHz()
+	scanTouchRate()
 	p("")
 	bm := ""
 	switch {
