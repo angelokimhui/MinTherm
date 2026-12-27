@@ -50,6 +50,11 @@ BOOT_DELAY=15
 GPU_THROTTLING_OFF=1
 # UFS clock gating off: slightly lower storage latency, a little more power.
 UFS_CLKGATE_OFF=1
+# Keep UFS out of auto-hibernate (auto_hibern8 := 0): lower storage latency, a little more power.
+UFS_AUTO_HIBERN8_OFF=1
+# Wait this many milliseconds before idling the GPU (kgsl idle_timer; stock 80). Slightly higher latency/power tradeoff.
+GPU_IDLE_TIMER=1
+GPU_IDLE_TIMER_MS=100
 # Fallback thermal profile index for /sys/class/thermal/thermal_message/sconfig, used only when thermal_message/balance_mode does not exist.
 # While balance_mode exists, a built-in watcher (no switch, independent of WATCHDOG) keeps sconfig in step with it: balance_mode 1 -> sconfig 6, 2 -> 6, 3 -> 1 (BALANCE_MAP below). It reacts to file-write events (inotify, in the native service bin/mttd). The two overrides below take priority over this map.
 # In this ROM's thermal-map: 0 normal, 1 huanji, 5 phone, 6 nolimits, 10 navigation, 12 demo, 11 video, 19 mgame, 27 charge, 50 per-normal, 500 hp-normal, 501 hp-mgame; 2 (abnormal) has no shipped profile file. -1 = leave alone.
@@ -79,17 +84,23 @@ TWEAKS=1
 TW_DEBUG_TOGGLES=1
 # noirqdebug on, printk rate limit (TW_PRINTK_RATELIMIT).
 TW_IRQ_PRINTK=1
-# Xiaomi migt / metis package monitor and boost switches off.
+# Xiaomi migt (/proc/sys/migt), mi_game and metis package monitor, boost and link switches off.
 TW_XIAOMI=1
 # Block queue: add_random 0, iostats 0, rq_affinity, nomerges.
 TW_IO=1
+# Raise read_ahead_kb to TW_READ_AHEAD_KB on sd* and dm-* queues (stock 512).
+TW_IO_READ_AHEAD=1
+TW_READ_AHEAD_KB=1024
 # VM: stat_interval, dirty_ratio, dirty_expire_centisecs (TW_VM_*).
 TW_VM=1
+# vm.dirty_writeback_centisecs (stock 500; 1000 = 10 s, 0 disables periodic writeback).
+TW_VM_DIRTY_WRITEBACK=1
+TW_VM_DIRTY_WRITEBACK_CENTISECS=1000
 # IRQ spread: nearly all interrupts sit on cpu0 (mask 0-1). With the screen on, each interrupt in IRQ_SPREAD_LIST gets its own cpu;
 # with the screen off they go back to their original mask. Format: name@cpu, name#k@cpu (k-th interrupt of that name) or IRQNUM@cpu.
 # Names come from /proc/interrupts. The service follows the screen state by event (no timer). On by default.
 TW_IRQ_SPREAD=1
-IRQ_SPREAD_LIST="ipcc_0@2 hfi@3 gpi_dmaa00000_gpii1@4 msm-vidc@5 xiaomi_tpsynaptics_tcm@1 gsi@3 i2c_geni#4@2 msm_drm@1"
+IRQ_SPREAD_LIST="ipcc_0@2 hfi@3 gpi_dmaa00000_gpii1@4 msm-vidc@5 xiaomi_tpsynaptics_tcm@1 gsi@3 i2c_geni#4@2 msm_drm@1 apps_rsc-drv-2@5 pci0_wlan_ce_7@4 dwc3@4"
 # 1 = hold the whole screen at 120Hz for all apps. LTPO panels can still idle down.
 # Turning it back off may need a reboot to release the screen.
 FULL_120HZ=1
@@ -117,6 +128,8 @@ TW_LOG_TAGS=1
 TW_PROPS_EXTRA=1
 # Transparent hugepage enabled := madvise, and WALT sched_boost_on_input (TW_SCHED_BOOST_ON_INPUT).
 TW_KERNEL_EXTRA=1
+# kernel.timer_migration := 0: tasks stay on their CPU longer, lower wakeup latency, a little more power.
+TW_TIMER_MIGRATION_OFF=1
 # Boost type applied on touch input (0 off, 1 full throttle). Used by TW_KERNEL_EXTRA.
 TW_SCHED_BOOST_ON_INPUT=1
 # tcp_slow_start_after_idle 0 and ip_forward 0. An active hotspot stops until tethering is switched off and on.
@@ -127,7 +140,7 @@ TW_STOP_LOGGERS=1
 TW_PROPS=1
 # Battery-biased GPU / scheduler / idle tuning. Test before keeping.
 TW_PERFORMANCE=1
-# Less accounting and fewer crash dumps; less troubleshooting data.
+# Less accounting and fewer crash dumps; binder / msm_drm debug masks off; less troubleshooting data.
 TW_AGGRESSIVE_DIAG=1
 # Device-dependent extras; disable if idle drain gets worse.
 TW_EXPERIMENTAL=1

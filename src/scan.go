@@ -74,11 +74,17 @@ func scanExtras(e *engine) {
 	p("")
 	p("[2] Extras")
 	any := false
-	for _, k := range []string{"GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "THERMAL_SCONFIG_LOCK"} {
+	for _, k := range []string{"GPU_THROTTLING_OFF", "GPU_IDLE_TIMER", "UFS_CLKGATE_OFF", "UFS_AUTO_HIBERN8_OFF", "THERMAL_SCONFIG_LOCK"} {
 		if C[k] == "1" {
 			p("  %s=1", k)
 			any = true
 		}
+	}
+	if C["GPU_IDLE_TIMER"] == "1" {
+		p("    GPU idle_timer=%s ms (stock 80)", cf("GPU_IDLE_TIMER_MS"))
+	}
+	if C["UFS_AUTO_HIBERN8_OFF"] == "1" {
+		p("    UFS auto_hibern8=0")
 	}
 	p("  THERMAL_SCONFIG=%s (used only when the device has no balance_mode node)", cf("THERMAL_SCONFIG"))
 	if !any {

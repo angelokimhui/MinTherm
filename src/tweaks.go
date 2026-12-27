@@ -354,10 +354,16 @@ func (t *tw) gCPU() {
 }
 
 // gMigrate: lower WALT up/down migration thresholds (percent of capacity) so heavy threads reach the prime cores sooner and stay.
-// downmigrate is written first: the kernel refuses an upmigrate below the current downmigrate.
+// downmigrate is written first: the kernel refuses an upmigrate below the current downmigrate. If a vendor boost left the current
+// upmigrate below the requested downmigrate (for example 35/10), raise upmigrate first or the down write is rejected.
 func (t *tw) gMigrate() {
-	t.set(procsys+"/walt/sched_downmigrate", cf("TW_SCHED_DOWNMIGRATE"))
-	t.set(procsys+"/walt/sched_upmigrate", cf("TW_SCHED_UPMIGRATE"))
+	downNode, upNode := procsys+"/walt/sched_downmigrate", procsys+"/walt/sched_upmigrate"
+	down, up := cf("TW_SCHED_DOWNMIGRATE"), cf("TW_SCHED_UPMIGRATE")
+	if cur := readTrim(upNode); isNum(cur) && isNum(down) && atoi(cur) < atoi(down) {
+		t.set(upNode, up)
+	}
+	t.set(downNode, down)
+	t.set(upNode, up)
 }
 
 func (t *tw) gBBR() {
@@ -414,6 +420,9 @@ func (t *tw) gPropsX() {
 func (t *tw) gKernelX() {
 	t.set(t.e.sys+"/kernel/mm/transparent_hugepage/enabled", "madvise")
 	t.set(procsys+"/walt/input_boost/sched_boost_on_input", cf("TW_SCHED_BOOST_ON_INPUT"))
+	if on("TW_TIMER_MIGRATION_OFF") {
+		t.set(procsys+"/kernel/timer_migration", "0")
+	}
 }
 
 func (t *tw) gSettings() {
@@ -477,10 +486,17 @@ func (t *tw) gPerf() {
 
 func (t *tw) gXiaomi() {
 	sys := t.e.sys
-	if isDir(sys + "/module/migt") {
-		t.set(procsys+"/migt/enable_pkg_monitor", "0")
+	// SM8750 HyperOS 4 exposes migt through /proc/sys/migt (no /sys/module/migt) and mi_game through /sys/module/mi_game.
+	if isDir(sys+"/module/migt") || exists(procsys+"/migt/enable_pkg_monitor") {
 		for _, kv := range [][2]string{{"enable_pkg_monitor", "0"}, {"glk_freq_limit_walt", "0"}, {"boost_policy", "0"}, {"glk_disable", "1"}, {"force_stask_to_big", "0"}} {
 			t.set(sys+"/module/migt/parameters/"+kv[0], kv[1])
+			t.set(procsys+"/migt/"+kv[0], kv[1])
+		}
+		t.set(procsys+"/migt/glk/perf_mod", "0")
+	}
+	if isDir(sys + "/module/mi_game") {
+		for _, kv := range [][2]string{{"enable_pkg_monitor", "0"}, {"perf_mod", "0"}, {"boost_policy", "0"}, {"glk_disable", "1"}, {"glk_freq_limit_walt", "0"}, {"force_stask_to_big", "0"}} {
+			t.set(sys+"/module/mi_game/parameters/"+kv[0], kv[1])
 		}
 	}
 	if isDir(sys + "/module/metis") {
@@ -506,6 +522,11 @@ func (t *tw) gIO() {
 			}
 			return false
 		}
+		if on("TW_IO_READ_AHEAD") && pre("sd", "dm-") {
+			if v := cf("TW_READ_AHEAD_KB"); isNum(v) && atoi(v) > 0 {
+				t.set(b+"/queue/read_ahead_kb", v)
+			}
+		}
 		switch {
 		case pre("sd", "mmcblk", "nvme"):
 			t.set(b+"/queue/nomerges", "0")
@@ -522,6 +543,9 @@ func (t *tw) gVM() {
 	t.set(procsys+"/vm/stat_interval", cf("TW_VM_STAT_INTERVAL"))
 	t.set(procsys+"/vm/dirty_ratio", cf("TW_VM_DIRTY_RATIO"))
 	t.set(procsys+"/vm/dirty_expire_centisecs", cf("TW_VM_DIRTY_EXPIRE"))
+	if on("TW_VM_DIRTY_WRITEBACK") {
+		t.set(procsys+"/vm/dirty_writeback_centisecs", cf("TW_VM_DIRTY_WRITEBACK_CENTISECS"))
+	}
 }
 
 func (t *tw) gNet() {
@@ -568,6 +592,8 @@ func (t *tw) gDiag() {
 	t.set(procsys+"/kernel/ftrace_dump_on_oops", "0")
 	t.set(sys+"/module/qcom_ramdump/parameters/enable_dump_collection", "0")
 	t.set(sys+"/module/msm_show_resume_irq/parameters/debug_mask", "0")
+	t.set(sys+"/module/binder/parameters/debug_mask", "0")
+	t.set(sys+"/module/msm_drm/parameters/debug_level", "0")
 	t.findSet("0", sys+"/devices/platform", "snapshot_crashdumper", "")
 	t.findSet("N", sys+"/module", "qdf_log_dump_at_kernel_enable", "")
 	t.set(sys+"/module/msm_video/parameters/msm_vidc_debug", "0")

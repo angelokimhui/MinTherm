@@ -134,6 +134,19 @@ func (e *engine) extras() {
 			e.freqSet(p, "0")
 		}
 	}
+	if conf.i("ufs_auto_hibern8_off", 0) == 1 {
+		m, _ := filepath.Glob(e.sys + "/devices/platform/soc/*ufshc*/auto_hibern8")
+		for _, p := range m {
+			e.freqSet(p, "0")
+		}
+	}
+	if conf.i("gpu_idle_timer", 0) == 1 {
+		if n, err := strconv.Atoi(strings.TrimSpace(conf.s("gpu_idle_timer_ms", ""))); err == nil && n > 0 {
+			if p := e.sys + "/class/kgsl/kgsl-3d0/idle_timer"; exists(p) {
+				e.freqSet(p, strconv.Itoa(n))
+			}
+		}
+	}
 	if conf.i("cpuset_split", 0) == 1 && isDir(e.cpuset) {
 		for _, g := range [][2]string{{"foreground", conf.s("cpuset_foreground", "")}, {"background", conf.s("cpuset_background", "")}, {"system-background", conf.s("cpuset_system_background", "")}} {
 			v := g[1]

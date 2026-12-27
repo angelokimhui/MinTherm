@@ -124,7 +124,7 @@ func liteForce() {
 			C[k] = "0"
 		}
 	}
-	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX", "FULL_120HZ"} {
+	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "GPU_IDLE_TIMER", "UFS_AUTO_HIBERN8_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX", "FULL_120HZ"} {
 		C[k] = "0"
 	}
 }
@@ -195,7 +195,8 @@ func buildConf() {
 	C["BALANCE_MAP"] = bm
 	set("map", bm)
 	for k, v := range map[string]string{"lock_nodes": "LOCK_NODES", "bcl_enable": "BCL_ENABLE", "bcl_patterns": "BCL_PATTERNS",
-		"gpu_throttling_off": "GPU_THROTTLING_OFF", "ufs_clkgate_off": "UFS_CLKGATE_OFF", "cpuset_split": "CPUSET_SPLIT",
+		"gpu_throttling_off": "GPU_THROTTLING_OFF", "gpu_idle_timer": "GPU_IDLE_TIMER", "gpu_idle_timer_ms": "GPU_IDLE_TIMER_MS",
+		"ufs_clkgate_off": "UFS_CLKGATE_OFF", "ufs_auto_hibern8_off": "UFS_AUTO_HIBERN8_OFF", "cpuset_split": "CPUSET_SPLIT",
 		"cpuset_foreground": "CPUSET_FOREGROUND", "cpuset_background": "CPUSET_BACKGROUND", "cpuset_system_background": "CPUSET_SYSTEM_BACKGROUND",
 		"uclamp_background_max": "UCLAMP_BACKGROUND_MAX", "uclamp_foreground_max": "UCLAMP_FOREGROUND_MAX",
 		"call_mode": "CALL_MODE", "call_sconfig": "CALL_SCONFIG", "call_poll": "CALL_POLL", "screen_off_sconfig": "SCREEN_OFF_SCONFIG",

@@ -70,3 +70,14 @@
 - config.sh defaults = the author's config.conf: CPUSET_BACKGROUND 0-1, CPUSET_SYSTEM_BACKGROUND 0-2, UCLAMP_FOREGROUND_MAX 100 (was 1-4 / 1-4 / 0). Same for lite/config.sh (map only).
 - Existing config.conf files keep stale APP_* keys; they are ignored. /data/adb/minthermal/app_packages.list is left on disk, unused.
 - bin/mttd rebuilt (go vet clean).
+
+## v5.06: runtime audit tweaks (SM8750 / HyperOS 4)
+- Audited live runtime-only nodes against v5.05. No system, vendor, product, odm or boot partition changes; every addition goes through `tweak.list` / `targets.list` and is reverted on revert or reboot.
+- `TW_XIAOMI` now also reaches `/proc/sys/migt/enable_pkg_monitor` (the ROM exposes migt there even without `/sys/module/migt`) and `/sys/module/mi_game/parameters/{enable_pkg_monitor,perf_mod,...}`. `perf_mod=1` and `enable_pkg_monitor=1` were live on the device.
+- `TW_AGGRESSIVE_DIAG` also zeroes `/sys/module/binder/parameters/debug_mask` (was 7) and `/sys/module/msm_drm/parameters/debug_level` (was 3).
+- `IRQ_SPREAD_LIST` adds `apps_rsc-drv-2@5`, `pci0_wlan_ce_7@4`, `dwc3@4` (accepted screen-on affinity moves and restore). `glink-native-2` rejected its affinity write (`EIO`) and `ufshcd` was reset back to `0-5` by the UFS driver seconds after apply, so both stay out.
+- `TW_IO` gets `TW_IO_READ_AHEAD=1` / `TW_READ_AHEAD_KB=1024` for `sd*` and `dm-*` queues (stock 512; accepted on UFS and device-mapper nodes).
+- Extras get `UFS_AUTO_HIBERN8_OFF=1` (`auto_hibern8` 5000 -> 0) and `GPU_IDLE_TIMER=1` / `GPU_IDLE_TIMER_MS=100` (kgsl `idle_timer` 80 -> 100); both revert via `freq.list` / `tweak.list`.
+- `TW_VM` gets `TW_VM_DIRTY_WRITEBACK=1` / `TW_VM_DIRTY_WRITEBACK_CENTISECS=1000` (stock 500). `TW_KERNEL_EXTRA` gets `TW_TIMER_MIGRATION_OFF=1` (`timer_migration` 1 -> 0).
+- `gMigrate` raises upmigrate first when the current upmigrate is below the requested downmigrate (vendor transient 35/10), avoiding a rejected down write followed by the vendor restore overwriting 80/65.
+- All new switches default to 1 in `config.sh`; `syncConf` appends them to existing `config.conf` on apply. Existing `IRQ_SPREAD_LIST` values are kept by `syncConf`; update that line by hand (or use the refreshed default). Lite forces all new extras off (`liteForce`).

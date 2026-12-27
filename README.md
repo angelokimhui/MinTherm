@@ -36,7 +36,7 @@ Only BCL zones are switched off (zones with a critical trip and low-voltage leve
 | screen-off override (`SCREEN_OFF_SCONFIG=1`) | `sconfig` = 1 (huanji) while `screen_state` is 0, any `balance_mode` | revert or reboot |
 | thermal profile (`THERMAL_SCONFIG=6`, `THERMAL_SCONFIG_LOCK=1`) | `sconfig` written and chmod-locked; only used when the device has no `balance_mode` node | revert or reboot |
 | full 120Hz (`FULL_120HZ=1`, on by default) | holds the whole screen at 120Hz via SurfaceFlinger; re-applied at screen-on, again on unlock and 2s later, then every `FULL_120HZ_INTERVAL` seconds (15; 0 = off) |
-| GPU throttling off, UFS clock gating off (`GPU_THROTTLING_OFF`, `UFS_CLKGATE_OFF`) | kgsl / ufshc sysfs nodes | revert or reboot |
+| GPU throttling off, UFS clock gating / auto-hibernate off, GPU idle timer (`GPU_THROTTLING_OFF`, `UFS_CLKGATE_OFF`, `UFS_AUTO_HIBERN8_OFF`, `GPU_IDLE_TIMER` / `GPU_IDLE_TIMER_MS`) | kgsl / ufshc sysfs nodes | revert or reboot |
 | runtime tweaks (`TWEAKS`, see below) | sysfs / procfs writes, `resetprop` (never persisted), `ctl.stop` of logger services, Android settings (backed up) | revert or reboot (settings: revert) |
 | its own state | `state/`, `mtt.log` in the module folder | uninstall |
 
@@ -64,21 +64,21 @@ would change.
 |---|---|---|
 | `TW_DEBUG_TOGGLES` | 1 | EDAC `log_ce` / `log_ue`, `bpf_trace_printk` event and `speed_touch_debug` off |
 | `TW_IRQ_PRINTK` | 1 | `noirqdebug`=Y, `printk_ratelimit` (`TW_PRINTK_RATELIMIT`) |
-| `TW_XIAOMI` | 1 | `migt` / `metis` package monitor, boost and link switches off |
-| `TW_IO` | 1 | block queue: `add_random` 0, `iostats` 0, `rq_affinity`, `nomerges` |
-| `TW_VM` | 1 | `stat_interval`, `dirty_ratio`, `dirty_expire_centisecs` (`TW_VM_*`) |
+| `TW_XIAOMI` | 1 | `migt` (`/proc/sys/migt`), `mi_game` and `metis` package monitor, boost and link switches off |
+| `TW_IO` | 1 | block queue: `add_random` 0, `iostats` 0, `rq_affinity`, `nomerges`; `read_ahead_kb` 1024 on `sd*` / `dm-*` (`TW_IO_READ_AHEAD`, `TW_READ_AHEAD_KB`) |
+| `TW_VM` | 1 | `stat_interval`, `dirty_ratio`, `dirty_expire_centisecs`, `dirty_writeback_centisecs` (`TW_VM_DIRTY_WRITEBACK`, `TW_VM_*`) |
 | `TW_CPU_LATENCY` | 1 | top-cluster `core_ctl/min_cpus` (`TW_CORE_CTL_PRIME_MIN`) |
 | `TW_INPUT_BOOST` | 1 | WALT `input_boost_freq` / `input_boost_ms` (`TW_INPUT_BOOST_FREQ`, `TW_INPUT_BOOST_MS`) |
 | `TW_NET_BBR` | 1 | `tcp_congestion_control` bbr, only if the kernel lists it |
 | `TW_SETTINGS` | 1 | Android settings: background Wi-Fi/BLE scanning off (`TW_SETTINGS_SCAN_OFF`), `force_enable_pss_profiling`, `activity_starts_logging_enabled` and `network_recommendations_enabled` off (`TW_SETTINGS_TRIM`), `cached_apps_freezer` enabled (`TW_SETTINGS_FREEZER`), plus your own list (`TW_SETTINGS_CUSTOM`). Settings survive reboots, so originals are saved to `/data/adb/minthermal/settings.backup` before the first change and restored by revert, uninstall, or switching the group off and applying. |
 | `TW_LOG_TAGS` | 1 | every `log.tag.*` property at `D` set to `I` |
 | `TW_PROPS_EXTRA` | 1 | MIUI stability monitors (fd, thread, rss, slab, dmabuf, window, f2fs), damon, qseelogd, ART/metrics reporting off (only props the ROM has; leak-abort kills untouched) |
-| `TW_KERNEL_EXTRA` | 1 | `transparent_hugepage/enabled` madvise, WALT `sched_boost_on_input` (`TW_SCHED_BOOST_ON_INPUT`) |
+| `TW_KERNEL_EXTRA` | 1 | `transparent_hugepage/enabled` madvise, WALT `sched_boost_on_input` (`TW_SCHED_BOOST_ON_INPUT`), `timer_migration` 0 (`TW_TIMER_MIGRATION_OFF`) |
 | `TW_NETWORK` | 1 | `tcp_slow_start_after_idle` 0, `ip_forward` 0 (an active hotspot stops until re-enabled) |
 | `TW_STOP_LOGGERS` | 1 | stops `TW_STOP_SERVICES` (default `charger_logger`), started again on revert |
 | `TW_PROPS` | 1 | looper stats off, hwui / SurfaceFlinger trace and debug properties, ROM logging properties (only those the ROM already has) |
 | `TW_PERFORMANCE` | 1 | kgsl `force_*_on` 0, `rcu_expedited` 0, `down_rate_limit_us`, qcom_lpm idle states on, WALT asymcap and cpufreq boosts 0 (`sched_boost` is left to the system) |
-| `TW_AGGRESSIVE_DIAG` | 1 | schedstats, f2fs iostat, OOM / ramdump / crash dump generation, vidc / mmrm debug masks, `misight` stopped |
+| `TW_AGGRESSIVE_DIAG` | 1 | schedstats, f2fs iostat, OOM / ramdump / crash dump generation, binder / msm_drm / msm_show_resume_irq / vidc / mmrm debug masks, `misight` stopped |
 | `TW_EXPERIMENTAL` | 1 | extra scheduler / preload / scout / log properties, `dirty_background_ratio` |
 | `TW_VULKAN` | 1 | Skia Vulkan renderer properties |
 
