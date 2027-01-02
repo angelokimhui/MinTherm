@@ -177,6 +177,33 @@ func cmdCheck() int {
 	}
 	grp("touch rate", n0, b0)
 
+	n0, b0 = total0()
+	if on("PERF_MAX_FREQ") && exists(state+"/perf.list") {
+		for _, l := range lines(state + "/perf.list") {
+			f := splitLine(l)
+			if len(f) < 2 || f[0] == "" {
+				continue
+			}
+			if !isMountPointInit(f[0]) {
+				flag("perf HAL config", "%s is not bind-mounted", f[0])
+				continue
+			}
+			if len(f) > 2 {
+				if cur, err := inInitOut("cat", f[0]); err != nil || sha256Hex([]byte(cur)) != f[2] {
+					flag("perf HAL config", "%s content differs from the patched copy", f[0])
+					continue
+				}
+			}
+			ok()
+		}
+		if svc := perfServiceName(); svcState(svc) != "running" {
+			flag("perf HAL config", "%s is not running", svc)
+		} else {
+			ok()
+		}
+	}
+	grp("perf HAL config", n0, b0)
+
 	if balOK() {
 		p("[sconfig] balance_mode=%s sconfig=%s (the service decides this from balance_mode, screen, call)", rdv(balNode), rdv(scNode))
 	}

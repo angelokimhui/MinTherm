@@ -77,6 +77,11 @@ CALL_POLL=10
 # Screen off (thermal_message/screen_state is 0): sconfig is forced to this value (1 = huanji profile). -1 = off. If your config.conf still has the old value 5, change it to 1.
 SCREEN_OFF_SCONFIG=1
 
+# ---- Perf HAL CPU max
+# Raise the CPU frequency ceilings in the Perf HAL XML configs (perfboostsconfig.xml, thermalbreakboostconfig.xml) to the real hardware maxima, bind-mount the patched copies over the stock files, then restart perf2-hal so libqti-perfd (PerflocksD) reloads them.
+# No partition is written. Revert unmounts the copies and restarts the HAL; a reboot also restores stock.
+PERF_MAX_FREQ=1
+
 # ---- Runtime tweaks (kernel nodes, properties, services; all undone by revert or reboot)
 # Master switch for this block.
 TWEAKS=1

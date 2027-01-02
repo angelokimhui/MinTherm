@@ -50,6 +50,7 @@ func cmdScan(verbose bool) {
 	scanIRQ()
 	scanFullHz()
 	scanTouchRate()
+	scanPerfHal(e)
 	p("")
 	bm := ""
 	switch {

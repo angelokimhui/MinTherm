@@ -13,6 +13,7 @@
 | `irq.go` | Event-driven IRQ affinity spreading (`irqResolve()`, `irqApply()`, `irqFollow()`, `applyIRQ()`, `revertIRQ()`, `scanIRQ()`), following `screenOff()`. |
 | `fullhz.go` | `FULL_120HZ`: holds the screen at 120Hz through SurfaceFlinger. |
 | `touchrate.go` | `TW_TOUCH_RATE`: sets the touch report rate (135/240/300 Hz, default 300) through the Xiaomi TouchFeature HAL; restores the original on revert. |
+| `perfhal.go` | `PERF_MAX_FREQ`: patches the Perf HAL XML CPU frequency ceilings to the hardware maxima, bind-mounts them over the stock files and restarts `perf2-hal`; revert unmounts and restores. |
 | `scan.go` | Read-only dry-run preview (`cmdScan()`, `scanExtras()`, `scanTouchRate()`). |
 | `check.go` | Post-apply drift audit (`cmdCheck()`), comparing live state against saved ledgers. |
 | `util.go` | Shared helpers (`okName()`, `splitLine()`). |
@@ -20,5 +21,5 @@
 ## Daemon contract
 - `mttd apply` writes `state/mttd.conf` (key=value, see `writeMttdConf()` in `cli.go`) and starts `bin/mttd state/mttd.conf`.
 - The daemon writes `state/mttd.pid`, appends to `mtt.log`, reloads `sync()` on `SIGHUP`, and exits on `SIGTERM`/`SIGINT` or when `state/applied` or `state/mttd.pid` disappears.
-- Revert stops the daemon first, then restores BCL zones, `sconfig`, file modes (`chmod.list`), kernel nodes (`tweak.list`), properties (`props.list`), stopped services (`tw_services.list`), IRQs (`irq.list`), the touch report rate (`touchrate.list`), and Android settings (`settings.backup`).
+- Revert stops the daemon first, then restores BCL zones, `sconfig`, file modes (`chmod.list`), kernel nodes (`tweak.list`), properties (`props.list`), stopped services (`tw_services.list`), IRQs (`irq.list`), the touch report rate (`touchrate.list`), Perf HAL config mounts (`perf.list`), and Android settings (`settings.backup`).
 - Target device / OS: **Xiaomi 15 (SM8750), HyperOS 4**.

@@ -4,7 +4,7 @@
 Reduces thermal throttling on Xiaomi / Snapdragon devices (developed on a Xiaomi 15, SM8750, HyperOS 4) and applies a set of
 low-power kernel, I/O, VM, network and property tweaks. Everything is applied at runtime and undone by revert or reboot.
 
-Only BCL zones are switched off (zones with a critical trip and low-voltage levels are never touched). Since v4.26 nothing is bind mounted and no ROM file is replaced, so a ROM update needs no rebuild; no daemon or HAL is stopped except the optional logger services below.
+Only BCL zones are switched off (zones with a critical trip and low-voltage levels are never touched). The only bind mounts are the runtime Perf HAL max-frequency overrides (`PERF_MAX_FREQ=1`): patched copies from the module state dir are mounted over the stock Perf HAL XML until revert/reboot, and no partition is written. `perf2-hal` is restarted to reload them; no other daemon or HAL is stopped except the optional logger services below.
 
 ## Use
 - Install in KernelSU / Magisk. Install copies files only; nothing is applied.
@@ -37,6 +37,7 @@ Only BCL zones are switched off (zones with a critical trip and low-voltage leve
 | thermal profile (`THERMAL_SCONFIG=6`, `THERMAL_SCONFIG_LOCK=1`) | `sconfig` written and chmod-locked; only used when the device has no `balance_mode` node | revert or reboot |
 | full 120Hz (`FULL_120HZ=1`, on by default) | holds the whole screen at 120Hz via SurfaceFlinger; re-applied at screen-on, again on unlock and 2s later, then every `FULL_120HZ_INTERVAL` seconds (15; 0 = off) |
 | touch report rate (`TW_TOUCH_RATE=1`, on by default) | Xiaomi TouchFeature HAL (`/dev/xiaomi-touch`, modes 1011/1085): 135 (stock) / 240 (game) / 300 Hz (game super); default 300 (`TW_TOUCH_RATE_HZ`), dynamic rate off, re-applied while the screen is on | revert or reboot |
+| Perf HAL CPU max (`PERF_MAX_FREQ=1`, on by default) | patched runtime copies of `perfboostsconfig.xml` and `thermalbreakboostconfig.xml` bind-mounted over the stock files, then `perf2-hal` restarted: CPU boost ceilings raised to the hardware maxima (cpu0 3,532,800 kHz, cpu6 4,320,000 kHz) | revert (unmount + restart) or reboot |
 | GPU throttling off, UFS clock gating / auto-hibernate off, GPU idle timer (`GPU_THROTTLING_OFF`, `UFS_CLKGATE_OFF`, `UFS_AUTO_HIBERN8_OFF`, `GPU_IDLE_TIMER` / `GPU_IDLE_TIMER_MS`) | kgsl / ufshc sysfs nodes | revert or reboot |
 | runtime tweaks (`TWEAKS`, see below) | sysfs / procfs writes, `resetprop` (never persisted), `ctl.stop` of logger services, Android settings (backed up) | revert or reboot (settings: revert) |
 | its own state | `state/`, `mtt.log` in the module folder | uninstall |
@@ -87,6 +88,9 @@ would change.
 Properties set at apply time reach only processes started afterwards. Properties are changed in memory only, so a reboot
 restores them.
 Property tweaks need `resetprop`; without it they are skipped. Settings-provider changes (`TW_SETTINGS`) survive reboots, so originals are saved to `/data/adb/minthermal/settings.backup` and restored on revert, uninstall, or when `TW_SETTINGS=0`.
+
+## Perf HAL CPU max (`PERF_MAX_FREQ=1`, on by default)
+Stock Perf HAL boost configs cap the CPU below the hardware maximum (`perfboostsconfig.xml` sets prime max to 4089 MHz instead of 4320 MHz and little max to 2745 MHz instead of 3532 MHz; `thermalbreakboostconfig.xml` uses 4089/4204.8 MHz). On apply, MinTherm reads the hardware maxima from `cpuinfo_max_freq`, writes patched copies into `state/perf/`, bind-mounts them over the stock XML files and restarts `perf2-hal-1-0` so `libqti-perfd` (PerflocksD) reloads them. `state/perf.list` records the mounts and hashes; revert unmounts them, restarts the HAL and deletes the copies. A reboot also restores stock. If the restarted service does not stay up, the mounts are rolled back automatically. `scan` previews the files and number of ceilings raised; `check` verifies the mounts and content.
 
 ## Full 120Hz (`FULL_120HZ=1`)
 On by default. Holds the whole screen at 120Hz for all apps. LTPO panels can still idle down. Turning it off may need a reboot to release the screen.

@@ -124,7 +124,7 @@ func liteForce() {
 			C[k] = "0"
 		}
 	}
-	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "GPU_IDLE_TIMER", "UFS_AUTO_HIBERN8_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX", "FULL_120HZ"} {
+	for _, k := range []string{"TWEAKS", "BCL_ENABLE", "CPUSET_SPLIT", "WATCHDOG", "GPU_THROTTLING_OFF", "UFS_CLKGATE_OFF", "GPU_IDLE_TIMER", "UFS_AUTO_HIBERN8_OFF", "LOCK_NODES", "UCLAMP_BACKGROUND_MAX", "UCLAMP_FOREGROUND_MAX", "FULL_120HZ", "PERF_MAX_FREQ"} {
 		C[k] = "0"
 	}
 }
@@ -344,12 +344,17 @@ func isApplied() bool {
 }
 
 func resetState() {
+	if exists(state + "/perf.list") {
+		unmountPerfHal()
+	}
 	for _, f := range []string{"applied", "zones.list", "freq.list", "watch.pid", "balsync.pid", "chmod.list", "bal_prev", "bal.kick", "incall",
 		"mttd.pid", "mttd.conf", "mounts.list", "restart.list", "mask.cand", "tweak.list", "props.list",
-		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list", "fullhz.list", "touchrate.list"} {
+		"tw_services.list", "targets.list", "engine.conf", "links.list", "expect.list", "irq.list", "fullhz.list", "touchrate.list",
+		"perf.list", "perf_restart.list"} {
 		os.Remove(state + "/" + f)
 	}
 	os.RemoveAll(state + "/mask")
+	os.RemoveAll(state + "/perf")
 }
 
 func rotateLog() {
@@ -663,6 +668,7 @@ func cmdApply(boot bool) {
 	step("120Hz", applyFullHz)
 	step("touch rate", applyTouchRate)
 	step("misc", func() { applyMisc(e) })
+	step("perf HAL max", func() { applyPerfHal(e) })
 	step("native service", startNative)
 	if !lite {
 		step("shortcut", linkShortcut)
@@ -708,6 +714,7 @@ func cmdRevert() {
 	step("irq spread", revertIRQ)
 	step("120Hz", revertFullHz)
 	step("touch rate", revertTouchRate)
+	step("perf HAL max", revertPerfHal)
 	step("settings", revertSettings)
 	resetState()
 	out("Reverted. BCL zones, kernel nodes, properties, settings and the thermal profile are back to their original state.")
@@ -736,6 +743,9 @@ func cmdStatus() {
 		}
 		if orig, target, _, ok := touchRateState(); ok {
 			p("  touch    : report rate %d Hz (was %d Hz)", target, orig)
+		}
+		if n := nlines(state + "/perf.list"); n > 0 {
+			p("  perf HAL : %d config(s) bind mounted (CPU max raised)", n)
 		}
 	} else {
 		p("NOT applied (this boot)")
